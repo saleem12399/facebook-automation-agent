@@ -1,6 +1,6 @@
 # Facebook Automation Agent
 
-Saleem's Facebook Automation Agent — post, edit, delete, schedule and analyse Facebook Page posts through the **official Meta Graph API only**. Approval-first: nothing is published, edited or deleted until Saleem approves the exact post in the dashboard.
+Saleem's Facebook Automation Agent — post, edit, delete, schedule and analyse Facebook Page posts through the **official Meta Graph API only**. **FULL-AUTO on the owner's own Page** (Entertaiment Hub): the agent posts by itself from its auto queue, suggests topics from the Page's own best posts + comments, reads real insights and video performance. Approval-first stays the default for client Pages later; the dashboard has a mode toggle + kill switch (pause auto-posting at once). Every post — auto or approved — is visible in the dashboard with its text, time and live link, and written to the audit log.
 
 **Course assignment, due Sun 29 Nov 2026** (replaces the WhatsApp agent as the submission after teacher feedback — the WhatsApp agent stays verified-working as fallback).
 
@@ -24,24 +24,36 @@ Saleem's Facebook Automation Agent — post, edit, delete, schedule and analyse 
 ## API (all `/api/*` need the `x-admin-token` header except `/health`)
 | Route | What it does |
 |---|---|
-| `GET /health` | Service + mode (`approval-first`) + configured flags + counts |
+| `GET /health` | Service + mode (`full-auto` / `approval-first`) + configured flags + counts |
 | `GET /api/page` | Token-health check: Page name, followers, or Meta's error (T16) |
 | `GET /api/posts` | Live posts + engagement counts (likes/comments/shares) |
 | `GET /api/posts/scheduled` | Scheduled posts on Meta |
 | `GET /api/insights` | Totals + Top 5 posts + REAL Page insights (media-view metrics) |
 | `GET /api/posts/:id/insights` | Per-post insights (lifetime) |
+| `GET /api/videos` | Page videos + views / avg watch time (performance numbers only — the agent does not watch videos) |
+| `GET /api/messages` | Conversations metadata (who + when + unread; needs `pages_messaging`) |
+| `GET /api/topics` | Topic suggestions from best posts + comment questions + Gemini (no fake trending data) |
+| `GET /api/topics/search?q=` | Search the Page's own posts/comments + Gemini angles |
 | `POST /api/captions` | Gemini caption from a short brief |
 | `POST /api/drafts` | Create a draft (text or photo URL, optional schedule 10 min–29 days) |
-| `GET /api/drafts` | Approval queue |
+| `GET /api/drafts` | Approval queue (also the record of auto-posts) |
 | `POST /api/drafts/:id/approve` | Publish now, or schedule on Meta (`{action:"now"\|"schedule", scheduleAt}`) — pending drafts only, never twice |
 | `POST /api/drafts/:id/reject` | Reject — stays a draft, nothing posted |
+| `POST /api/auto/queue` | Add a post to the auto queue (topic/caption/photo/video) |
+| `GET /api/auto/queue` | Auto queue + mode + paused state |
+| `DELETE /api/auto/queue/:id` | Remove a queued (not posted) item |
+| `POST /api/auto/generate` | Gemini writes captions from Topics → queues them (3 by default) |
+| `POST /api/auto/run` | Publish the next queued item — no approval (guards: agent off / approval mode / paused / empty queue / no token) |
+| `POST /api/reels` | Publish a Reel from a public video URL (experimental — Reels can't be read back via API) |
 | `POST /api/posts/:id/edit` | Edit post text (app-created posts only — Meta's rule) |
 | `DELETE /api/posts/:id` | Delete post (API may refuse — refusal + Business Suite fallback are returned honestly) |
 | `GET /api/posts/:id/comments` | Comments on a post |
 | `POST /api/comments/:id/reply` | Reply to a comment |
 | `POST /api/comments/:id/hide` | Hide / unhide a comment |
 | `DELETE /api/comments/:id` | Delete a comment |
-| `GET /api/audit` | Activity log (every publish/edit/delete/approve/reject) |
+| `GET /api/settings` | Mode (`auto` / `approval`) + kill switch (`autoPaused`) |
+| `POST /api/settings` | Set mode / pause / resume |
+| `GET /api/audit` | Activity log (every publish/edit/delete/approve/reject/auto-post) |
 
 ## Honest limits (do not promise otherwise)
 - API posts to **Pages only** — never profiles or Groups.

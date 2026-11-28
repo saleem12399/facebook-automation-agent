@@ -1,19 +1,22 @@
-// Admin API routes (dashboard backend) — Phases 2–5.
+// Admin API routes (dashboard backend) — Phases 2–5 + full-auto + topics.
 // All routes except /health need the admin token (x-admin-token header or
 // ?token=). The token lives in Vercel env only. Nothing here ever returns
 // a key or token value.
 //
-// APPROVAL-FIRST (hard rule): nothing is published, edited or deleted on
-// Facebook except through POST /drafts/:id/approve (publish) or the
-// explicit edit/delete endpoints below — and every one of those is an
-// explicit admin tap on the exact text shown in the dashboard. There is no
-// full-auto mode in this MVP.
+// MODE (owner decision, 28 Nov 2026 ~17:21 PKT): the OWNER'S Page
+// (Entertaiment Hub) runs FULL-AUTO — the agent posts by itself from the
+// auto queue (POST /api/auto/run, also fired by the daily cron). Client
+// Pages later stay approval-first by default. The mode lives in
+// store.settings.mode ('auto' | 'approval') with a kill switch
+// (settings.autoPaused). The approval queue is kept in both modes: in auto
+// mode it is the visible record of what was posted; in approval mode it is
+// the gate. Every publish/edit/delete is written to the audit log.
 
 const express = require("express");
 const config = require("./config");
 const store = require("./store");
 const graph = require("./graph");
-const { generateCaption } = require("./gemini");
+const { generateCaption, generateTopics } = require("./gemini");
 
 const router = express.Router();
 
@@ -193,6 +196,167 @@ router.post("/drafts/:id/reject", (req, res) => {
   res.json({ ok: true, draft: store.getDraft(draft.id) });
 });
 
+// --- Topics: what to post next (no fake trending data) ---
+// Base topics come from the Page's OWN data: best-performing posts +
+// questions the audience asks in comments. Gemini expands them. There is
+// NO Meta trending-topics API — nothing here pretends to be Meta trends.
+
+function topicFromPost(p) {
+  const text = (p.message || "").replace(/\s+/g, " ").trim();
+  if (!text) return null;
+  const hash = (text.match(/#[\w]+/g) || [])[0];
+  const label = hash || text.split(" ").slice(0, 7).join(" ");
+  return {
+    topic: label,
+    source: "top post",
+    engagement: (p.likes?.summary?.total_count || 0) + (p.comments?.summary?.total_count || 0) + (p.shares?.count || 0),
+    postId: p.id,
+    permalink_url: p.permalink_url || "",
+  };
+}
+
+async function collectPageSignals() {
+  const postsR = await graph.listPosts(50);
+  if (!postsR.ok) return { ok: false, error: postsR.error };
+  const posts = postsR.posts || [];
+  const ranked = posts
+    .map((p) => ({
+      ...p,
+      engagement: (p.likes?.summary?.total_count || 0) + (p.comments?.summary?.total_count || 0) + (p.shares?.count || 0),
+    }))
+    .sort((a, b) => b.engagement - a.engagement);
+  const comments = [];
+  for (const p of ranked.slice(0, 3)) {
+    const cR = await graph.listComments(p.id, 10);
+    if (cR.ok) comments.push(...(cR.comments || []));
+  }
+  return { ok: true, posts: ranked, comments };
+}
+
+router.get("/topics", async (req, res) => {
+  const sig = await collectPageSignals();
+  if (!sig.ok) return res.status(503).json({ ok: false, error: sig.error.code, detail: sig.error.message });
+  const base = sig.posts.slice(0, 5).map(topicFromPost).filter(Boolean);
+  const questions = sig.comments
+    .filter((c) => /\?/.test(c.message || ""))
+    .slice(0, 5)
+    .map((c) => ({ topic: (c.message || "").slice(0, 90), source: "comment question", postId: null }));
+  let geminiTopics = [];
+  let geminiNote = "";
+  const g = await generateTopics({ topPosts: sig.posts.slice(0, 5), comments: sig.comments });
+  if (g.ok) {
+    geminiTopics = g.topics.map((t) => ({ topic: t, source: "gemini", postId: null }));
+  } else {
+    geminiNote = `Gemini topics unavailable (${g.reason}) — showing Page-data topics only.`;
+  }
+  res.json({
+    ok: true,
+    topics: [...base, ...questions, ...geminiTopics],
+    note: geminiNote || "Topics from your Page's best posts + audience questions + Gemini. No Meta trending data exists — nothing here is a trend feed.",
+    niche: config.pageNiche || "(not set — generic)",
+  });
+});
+
+// Topic search — searches the Page's OWN posts/comments for the query, then
+// asks Gemini for fresh angles. Sources are labelled; nothing is "trending".
+router.get("/topics/search", async (req, res) => {
+  const q = String(req.query.q || "").trim();
+  if (!q) return res.status(400).json({ ok: false, error: "empty_query" });
+  const sig = await collectPageSignals();
+  if (!sig.ok) return res.status(503).json({ ok: false, error: sig.error.code, detail: sig.error.message });
+  const needle = q.toLowerCase();
+  const matches = sig.posts
+    .filter((p) => (p.message || "").toLowerCase().includes(needle))
+    .slice(0, 10)
+    .map((p) => ({ postId: p.id, message: (p.message || "").slice(0, 200), engagement: p.engagement, permalink_url: p.permalink_url || "", source: "your Page post" }));
+  const commentMatches = sig.comments
+    .filter((c) => (c.message || "").toLowerCase().includes(needle))
+    .slice(0, 10)
+    .map((c) => ({ message: (c.message || "").slice(0, 200), source: "your Page comment" }));
+  let angles = [];
+  const g = await generateCaption(`Give 3 fresh post angles on the topic "${q}" for this Facebook Page. One line each, no preamble.`);
+  if (g.ok) angles = g.text.split("\n").map((l) => l.replace(/^\s*\d+[\.\)]\s*/, "").trim()).filter(Boolean).slice(0, 3);
+  res.json({ ok: true, query: q, matches, commentMatches, angles, note: "Matches are from your own Page only. Angles are Gemini suggestions — not Meta trends (no such API exists)." });
+});
+
+// --- Full-auto engine (owner Page) ---
+
+router.get("/auto/queue", (req, res) => {
+  res.json({ ok: true, mode: store.settings.mode, autoPaused: store.settings.autoPaused, queue: store.listAutoQueue(50) });
+});
+
+router.post("/auto/queue", (req, res) => {
+  const body = req.body || {};
+  const caption = String(body.caption || "").trim();
+  if (!caption && !String(body.topic || "").trim()) return res.status(400).json({ ok: false, error: "empty_item", detail: "Give a topic or a caption." });
+  const item = store.addAutoItem({
+    topic: String(body.topic || "").trim(),
+    brief: String(body.brief || "").trim(),
+    caption,
+    photoUrl: String(body.photoUrl || "").trim(),
+    videoUrl: String(body.videoUrl || "").trim(),
+    kind: body.kind || undefined,
+  });
+  store.addAudit({ action: "auto_queued", detail: `Queued: ${(item.topic || item.caption).slice(0, 80)}`, result: "queued" });
+  res.json({ ok: true, item });
+});
+
+router.delete("/auto/queue/:id", (req, res) => {
+  const item = store.getAutoItem(req.params.id);
+  if (!item) return res.status(404).json({ ok: false, error: "item_not_found" });
+  if (item.status === "posted") return res.status(409).json({ ok: false, error: "already_posted", detail: "Already posted — remove it from Facebook instead." });
+  store.removeAutoItem(req.params.id);
+  res.json({ ok: true, removed: req.params.id });
+});
+
+// Generate queue items from Topics: Gemini writes a caption per topic.
+router.post("/auto/generate", async (req, res) => {
+  const count = Math.min(parseInt(req.body?.count || "3", 10) || 3, 5);
+  const sig = await collectPageSignals();
+  if (!sig.ok) return res.status(503).json({ ok: false, error: sig.error.code, detail: sig.error.message });
+  const g = await generateTopics({ topPosts: sig.posts.slice(0, 5), comments: sig.comments });
+  if (!g.ok) return res.status(503).json({ ok: false, error: g.reason });
+  const items = [];
+  for (const topic of g.topics.slice(0, count)) {
+    const cap = await generateCaption(`Write a Facebook post caption about: ${topic}. Keep it short and engaging.`);
+    const caption = cap.ok ? cap.text : topic;
+    items.push(store.addAutoItem({ topic, brief: topic, caption, source: "gemini" }));
+  }
+  store.addAudit({ action: "auto_generated", detail: `${items.length} captions queued from Topics.`, result: "queued" });
+  res.json({ ok: true, items });
+});
+
+// Run one auto-post cycle: publish the next queued item, no approval.
+// Guards: agent off, mode not auto, kill switch on, empty queue — all fail
+// WITHOUT posting anything.
+router.post("/auto/run", async (req, res) => {
+  if (!store.settings.agentEnabled) return res.status(503).json({ ok: false, error: "agent_disabled" });
+  if (store.settings.mode !== "auto") return res.status(400).json({ ok: false, error: "mode_approval", detail: "Mode is approval-first — switch to auto to run the auto engine." });
+  if (store.settings.autoPaused) return res.status(503).json({ ok: false, error: "auto_paused", detail: "Auto-posting is paused (kill switch). Resume it from the dashboard." });
+  const item = store.nextQueuedAutoItem();
+  if (!item) return res.status(400).json({ ok: false, error: "queue_empty", detail: "Auto queue is empty — generate topics first." });
+  let r;
+  if (item.kind === "video") r = await graph.publishVideo(item.videoUrl, item.topic, item.caption);
+  else if (item.kind === "photo") r = await graph.publishPhoto(item.photoUrl, item.caption);
+  else r = await graph.publishText(item.caption);
+  if (!r.ok) {
+    // Token not wired yet: keep the item QUEUED so it can post after the
+    // parent sets PAGE_ACCESS_TOKEN — do not burn the queue item.
+    if (r.error.code === "page_token_missing" || r.error.code === "page_not_configured") {
+      return res.status(503).json({ ok: false, error: r.error.code, detail: r.error.message + " Set it in Vercel env vars, redeploy, then run again — this item is still queued.", item });
+    }
+    store.setAutoItemStatus(item.id, "failed", { error: `${r.error.code}: ${r.error.message}` });
+    store.addAudit({ action: "auto_post_failed", detail: r.error.message, result: `failed (${r.error.code})` });
+    return res.status(503).json({ ok: false, error: r.error.code, detail: r.error.message, rateLimited: r.rateLimited || false, item: store.getAutoItem(item.id) });
+  }
+  const postId = r.data.id || null;
+  const permalink = postId ? `https://www.facebook.com/${postId}` : "";
+  store.setAutoItemStatus(item.id, "posted", { postId, permalinkUrl: permalink });
+  store.recordAgentPost({ postId, draftId: null, permalinkUrl: permalink });
+  store.addAudit({ action: "auto_posted", postId, detail: `Auto-posted (${item.kind}): ${item.caption.slice(0, 80)}`, result: "posted" });
+  res.json({ ok: true, item: store.getAutoItem(item.id) });
+});
+
 // --- Phase 5: Edit + Delete + comments ---
 
 router.post("/posts/:id/edit", async (req, res) => {
@@ -251,6 +415,62 @@ router.delete("/comments/:id", async (req, res) => {
   res.json({ ok: true, commentId: req.params.id });
 });
 
+// --- Videos: performance, not playback ---
+// The agent lists the Page's videos and reads their PERFORMANCE (views,
+// avg watch time via insights). It does NOT play/watch video like a human
+// — the Graph API has no such capability. The dashboard states this.
+
+router.get("/videos", async (req, res) => {
+  const r = await graph.listVideos(25);
+  if (!r.ok) return res.status(503).json({ ok: false, error: r.error.code, detail: r.error.message });
+  const videos = r.videos || [];
+  const withStats = [];
+  for (const v of videos.slice(0, 10)) {
+    const ins = await graph.getPostInsights(v.id);
+    let views = null, avgWatch = null;
+    if (ins.ok) {
+      for (const m of ins.data || []) {
+        const val = m.values && m.values[0] && m.values[0].value;
+        if (m.name === "post_video_views") views = typeof val === "number" ? val : null;
+        if (m.name === "post_video_avg_time_watched") avgWatch = typeof val === "number" ? val : null;
+      }
+    }
+    withStats.push({ ...v, views, avgWatchSeconds: avgWatch });
+  }
+  for (const v of videos.slice(10)) withStats.push({ ...v, views: null, avgWatchSeconds: null });
+  res.json({
+    ok: true,
+    videos: withStats,
+    note: "Performance numbers only — the agent reads views and watch time from insights; it does not play or watch videos.",
+  });
+});
+
+// --- Messages metadata (read-only) ---
+
+router.get("/messages", async (req, res) => {
+  const r = await graph.listConversations(25);
+  if (!r.ok) return res.status(503).json({ ok: false, error: r.error.code, detail: r.error.message, note: "Needs the pages_messaging permission." });
+  res.json({ ok: true, conversations: r.conversations, note: "Metadata only (who + when + unread count) — message content is not opened here." });
+});
+
+// --- Reels (experimental — live test pending) ---
+// Reels publish via /video_reels (start -> upload bytes -> finish).
+// Reels CANNOT be read/updated/deleted via API afterwards (Meta rule).
+
+router.post("/reels", async (req, res) => {
+  const body = req.body || {};
+  const videoUrl = String(body.videoUrl || "").trim();
+  const description = String(body.description || "").trim();
+  if (!videoUrl || !/^https?:\/\//i.test(videoUrl)) return res.status(400).json({ ok: false, error: "bad_video_url", detail: "Give a public https:// video URL (9:16, 3–90 seconds)." });
+  const r = await graph.publishReel(videoUrl, description);
+  if (!r.ok) {
+    store.addAudit({ action: "reel_failed", detail: r.error.message, result: `failed (${r.error.code})` });
+    return res.status(503).json({ ok: false, error: r.error.code, detail: r.error.message });
+  }
+  store.addAudit({ action: "reel_published", postId: r.data.video_id || null, detail: "Reel published (video_id returned; Reels cannot be read back via API).", result: "published" });
+  res.json({ ok: true, videoId: r.data.video_id || null });
+});
+
 // --- Audit log ---
 
 router.get("/audit", (req, res) => {
@@ -258,13 +478,18 @@ router.get("/audit", (req, res) => {
 });
 
 router.get("/settings", (req, res) => {
-  res.json({ ok: true, settings: { ...store.settings }, mode: "approval-first" });
+  res.json({ ok: true, settings: { ...store.settings }, mode: store.settings.mode, autoPaused: store.settings.autoPaused });
 });
 
+// Mode + kill switch. mode 'auto' = owner Page posts by itself;
+// 'approval' = approval-first (client Pages). autoPaused = stop auto-posting
+// immediately (the kill switch) without changing the mode.
 router.post("/settings", (req, res) => {
   const body = req.body || {};
   if (typeof body.agentEnabled === "boolean") store.settings.agentEnabled = body.agentEnabled;
-  res.json({ ok: true, settings: { ...store.settings }, mode: "approval-first" });
+  if (body.mode === "auto" || body.mode === "approval") store.settings.mode = body.mode;
+  if (typeof body.autoPaused === "boolean") store.settings.autoPaused = body.autoPaused;
+  res.json({ ok: true, settings: { ...store.settings }, mode: store.settings.mode, autoPaused: store.settings.autoPaused });
 });
 
 module.exports = router;

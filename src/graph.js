@@ -172,6 +172,91 @@ async function deletePost(postId) {
   return call({ method: "DELETE", path: `/${postId}` });
 }
 
+// --- Videos (full Meta access) ---
+// listVideos: the Page's video posts + metadata. Performance (views, avg
+// watch time) comes from insights, not from watching — the API has no
+// "watch video" capability, and the dashboard must say so honestly.
+
+const VIDEO_FIELDS = "id,title,description,created_time,updated_time,length,permalink_url,picture,source";
+
+async function listVideos(limit = 25) {
+  const r = await call({
+    path: pagePath("/{page-id}/videos"),
+    params: { fields: VIDEO_FIELDS, limit: Math.min(limit || 25, 50) },
+  });
+  if (!r.ok) return r;
+  return { ok: true, videos: r.data.data || [], paging: r.data.paging || null, rateUsage: getLastRateUsage() };
+}
+
+// Video post: Meta fetches the file from file_url (no byte upload needed).
+async function publishVideo(fileUrl, title, description, scheduledTimeIso = null) {
+  const body = { file_url: fileUrl, title: title || "", description: description || "" };
+  if (scheduledTimeIso) {
+    body.published = false;
+    body.scheduled_publish_time = toUnixSeconds(scheduledTimeIso);
+  }
+  return call({ method: "POST", path: pagePath("/{page-id}/videos"), body });
+}
+
+// Reel publish (experimental — live test pending): resumable upload.
+// Step 1 start -> upload_url + video_id; step 2 upload the video bytes
+// (fetched server-side from videoUrl); step 3 finish with PUBLISHED.
+// Reels CANNOT be read/updated/deleted via API afterwards (Meta rule).
+async function publishReel(videoUrl, description) {
+  const start = await call({ method: "POST", path: pagePath("/{page-id}/video_reels"), body: { upload_phase: "start" } });
+  if (!start.ok) return start;
+  const videoId = start.data.video_id;
+  const uploadUrl = start.data.upload_url;
+  if (!videoId || !uploadUrl) {
+    return { ok: false, error: { code: "reel_start_failed", message: "Meta did not return a video_id/upload_url for the Reel." } };
+  }
+  let bytes;
+  try {
+    const vr = await fetch(videoUrl);
+    if (!vr.ok) return { ok: false, error: { code: "reel_fetch_failed", message: `Could not fetch the video file (HTTP ${vr.status}).` } };
+    bytes = Buffer.from(await vr.arrayBuffer());
+  } catch (e) {
+    return { ok: false, error: { code: "reel_fetch_failed", message: `Could not fetch the video file: ${e.message || "network error"}` } };
+  }
+  let up;
+  try {
+    up = await fetch(uploadUrl, {
+      method: "POST",
+      headers: {
+        Authorization: `OAuth ${config.pageAccessToken}`,
+        "Content-Type": "application/octet-stream",
+        offset: "0",
+        file_size: String(bytes.length),
+      },
+      body: bytes,
+    });
+  } catch (e) {
+    return { ok: false, error: { code: "reel_upload_failed", message: `Reel upload failed: ${e.message || "network error"}` } };
+  }
+  if (!up.ok) {
+    return { ok: false, error: { code: "reel_upload_failed", message: `Reel upload rejected (HTTP ${up.status}).` } };
+  }
+  return call({
+    method: "POST",
+    path: pagePath("/{page-id}/video_reels"),
+    body: { upload_phase: "finish", video_id: videoId, video_state: "PUBLISHED", description: description || "" },
+  });
+}
+
+// --- Messages metadata (read-only) ---
+// Conversations list only (participants, updated time, unread count) —
+// the agent reads that the Page has messages; it does not open private
+// message content in the dashboard. Needs pages_messaging permission.
+
+async function listConversations(limit = 25) {
+  const r = await call({
+    path: pagePath("/{page-id}/conversations"),
+    params: { fields: "id,updated_time,unread_count,participants{name}", limit: Math.min(limit || 25, 50) },
+  });
+  if (!r.ok) return r;
+  return { ok: true, conversations: r.data.data || [], rateUsage: getLastRateUsage() };
+}
+
 // --- Comments (Phase 5) ---
 
 async function listComments(postId, limit = 25) {
@@ -203,6 +288,10 @@ module.exports = {
   getPost,
   getPageInsights,
   getPostInsights,
+  listVideos,
+  publishVideo,
+  publishReel,
+  listConversations,
   publishText,
   publishPhoto,
   editPost,

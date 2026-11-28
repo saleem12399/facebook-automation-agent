@@ -18,7 +18,8 @@ app.get("/health", (req, res) => {
     service: "facebook-automation-agent",
     version: "0.1.0",
     time: new Date().toISOString(),
-    mode: "approval-first",
+    mode: store.settings.mode === "auto" ? "full-auto" : "approval-first",
+    autoPaused: store.settings.autoPaused,
     agentEnabled: store.settings.agentEnabled,
     page: "Entertaiment Hub",
     configured: {

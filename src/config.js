@@ -54,7 +54,7 @@ config.isConfigured = {
 // media-view replacements (phase log §4). Entertaiment Hub has ~17,000
 // followers, so insights are REAL here — the dashboard shows actual
 // reach/engagement, never invented numbers.
-config.insightMetrics = ["post_media_view", "post_clicks", "post_reactions_by_type_total", "post_video_views"];
+config.insightMetrics = ["post_media_view", "post_clicks", "post_reactions_by_type_total", "post_video_views", "post_video_avg_time_watched"];
 
 // Scheduling window (conservative, phase log §4): 10 min – 29 days ahead.
 config.scheduleMinMinutes = 10;

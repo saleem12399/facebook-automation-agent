@@ -1,25 +1,29 @@
-// In-memory store for the single-Page MVP (Zen Ai Creative).
+// In-memory store for the single-Page MVP (Entertaiment Hub).
 //
 // LIMIT (be honest about it): a Vercel serverless instance can be recycled,
 // so drafts kept only here can disappear — same known limit as the WhatsApp
 // agent's store. For tomorrow's demo this is acceptable: drafts are created
-// and approved in one session. Durable storage (Supabase) is Phase 7, when
-// scheduled queues and client tokens must survive restarts.
+// and approved/posted in one session. Durable storage (Supabase) is Phase 7,
+// when scheduled queues and client tokens must survive restarts.
 //
-// Approval-first is the ONLY mode in this agent: a draft does NOTHING until
-// Saleem taps Approve on the exact text shown. There is no full-auto switch
-// in this MVP (it comes later, per Page, only when he asks for it).
-//
-// Duplicate protection (T19): only a pending draft can be approved.
-// Approving an already-decided draft returns "already_decided" — the same
-// post is never published twice from one draft.
+// MODE (owner decision, 28 Nov 2026 ~17:21 PKT): the OWNER'S own Page runs
+// FULL-AUTO — the agent posts by itself from the auto queue, no approval
+// gate. Client Pages later stay approval-first by default. The mode lives
+// in settings.mode ('auto' | 'approval') with a kill switch
+// (settings.autoPaused) that stops auto-posting immediately. The approval
+// queue is KEPT: in auto mode it is the record of what was posted (every
+// auto-post is visible with its text, time and live link), and in approval
+// mode it is the gate. Every publish/edit/delete is written to the audit log.
 
 const drafts = new Map(); // draftId -> draft record
 const agentPosts = new Map(); // postId -> {postId, draftId, createdAt, permalinkUrl}
 const audit = []; // newest last; listAudit returns newest first
+const autoQueue = new Map(); // autoItemId -> auto queue item
 
 const settings = {
-  agentEnabled: true, // master on/off for publishing (approval still required)
+  agentEnabled: true, // master on/off for publishing (auto + approval)
+  mode: "auto", // 'auto' = owner Page posts by itself; 'approval' = approval-first (client Pages)
+  autoPaused: false, // kill switch: true = auto-posting paused immediately
 };
 
 let seq = 0;
@@ -100,13 +104,74 @@ function listAudit(limit = 50) {
   return [...audit].reverse().slice(0, limit);
 }
 
+// --- Auto queue (full-auto mode) ---
+// An auto item is a post the agent will publish by itself: {topic, brief,
+// caption, photoUrl?, videoUrl?, kind: 'text'|'photo'|'video',
+// status: queued|posted|failed, createdAt, postedAt, postId, permalinkUrl,
+// error}. The agent builds the queue from Topics (Gemini + Page data);
+// POST /api/auto/run publishes the next queued item. A posted item is never
+// published twice (status gate, same duplicate protection as drafts).
+
+function addAutoItem({ topic, brief, caption, photoUrl, videoUrl, kind }) {
+  const id = nextId("auto");
+  const item = {
+    id,
+    topic: topic || "",
+    brief: brief || "",
+    caption: caption || "",
+    photoUrl: photoUrl || "",
+    videoUrl: videoUrl || "",
+    kind: kind || (videoUrl ? "video" : photoUrl ? "photo" : "text"),
+    status: "queued",
+    createdAt: new Date().toISOString(),
+    postedAt: null,
+    postId: null,
+    permalinkUrl: null,
+    error: null,
+  };
+  autoQueue.set(id, item);
+  return item;
+}
+
+function getAutoItem(id) {
+  return autoQueue.get(id) || null;
+}
+
+function listAutoQueue(limit = 50) {
+  return [...autoQueue.values()]
+    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
+    .slice(0, limit);
+}
+
+function nextQueuedAutoItem() {
+  return [...autoQueue.values()]
+    .filter((i) => i.status === "queued")
+    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : 0))[0] || null;
+}
+
+function setAutoItemStatus(id, status, extra = {}) {
+  const item = autoQueue.get(id);
+  if (!item) return null;
+  item.status = status;
+  if (status === "posted") item.postedAt = new Date().toISOString();
+  Object.assign(item, extra);
+  return item;
+}
+
+function removeAutoItem(id) {
+  return autoQueue.delete(id);
+}
+
 function counts() {
   const pending = [...drafts.values()].filter((d) => d.status === "pending").length;
+  const queued = [...autoQueue.values()].filter((i) => i.status === "queued").length;
   return {
     drafts: drafts.size,
     pendingDrafts: pending,
     agentPosts: agentPosts.size,
     auditEntries: audit.length,
+    autoQueued: queued,
+    autoPosted: [...autoQueue.values()].filter((i) => i.status === "posted").length,
   };
 }
 
@@ -121,5 +186,11 @@ module.exports = {
   listAgentPosts,
   addAudit,
   listAudit,
+  addAutoItem,
+  getAutoItem,
+  listAutoQueue,
+  nextQueuedAutoItem,
+  setAutoItemStatus,
+  removeAutoItem,
   counts,
 };

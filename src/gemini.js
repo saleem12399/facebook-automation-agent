@@ -77,4 +77,34 @@ async function generateCaption(brief) {
   }
 }
 
-module.exports = { generateCaption };
+// Topic suggestions — built ONLY from real Page data + Gemini, never from a
+// fake "trending" feed (Meta has NO trending-topics API). Inputs: the Page's
+// best-performing posts and recent comments (what the audience asks about).
+// Output: 5 topic ideas, each with a one-line angle. Niche comes from
+// PAGE_NICHE when the owner confirms it; otherwise generic.
+async function generateTopics({ topPosts, comments }) {
+  if (!config.geminiApiKey) {
+    return { ok: false, reason: "gemini_not_configured" };
+  }
+  const postLines = (topPosts || []).slice(0, 5).map((p, i) =>
+    `${i + 1}. (${p.engagement || 0} engagement) ${(p.message || "").slice(0, 160)}`).join("\n");
+  const commentLines = (comments || []).slice(0, 10).map((c) => `- ${(c.message || "").slice(0, 120)}`).join("\n");
+  const nicheLine = config.pageNiche
+    ? `Page niche (owner-confirmed): ${config.pageNiche}`
+    : "Page niche not confirmed — keep topics generic entertainment, do not invent a niche.";
+  const brief = [
+    "Suggest 5 NEW post topics for this Facebook Page, based on what already performed well and what the audience asks about.",
+    nicheLine,
+    "BEST-PERFORMING POSTS:",
+    postLines || "(no posts yet)",
+    "RECENT COMMENTS (what the audience asks about):",
+    commentLines || "(no comments yet)",
+    "Return ONLY a numbered list, one topic per line, each with a short angle after a dash. No preamble.",
+  ].join("\n");
+  const r = await generateCaption(brief);
+  if (!r.ok) return r;
+  const topics = r.text.split("\n").map((l) => l.replace(/^\s*\d+[\.\)]\s*/, "").trim()).filter(Boolean).slice(0, 5);
+  return { ok: true, topics, model: r.model };
+}
+
+module.exports = { generateCaption, generateTopics };

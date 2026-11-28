@@ -47,7 +47,7 @@
 <body>
 <header>
   <h1>Facebook Automation Agent</h1>
-  <p>Entertaiment Hub — approval-first. Nothing posts without your tap.</p>
+  <p>Entertaiment Hub — FULL-AUTO for the owner's Page. Every post is logged below.</p>
 </header>
 <main>
   <div class="card" id="loginCard">
@@ -63,6 +63,13 @@
   <div class="card" id="statusCard" style="display:none">
     <h2>Status</h2>
     <div class="status-grid" id="statusGrid"></div>
+    <div class="row" style="margin-top:10px">
+      <span id="modeBadge" class="badge">mode…</span>
+      <button class="btn-danger btn-small" id="pauseBtn" onclick="togglePause()">Pause auto-posting</button>
+      <button class="btn-primary btn-small" onclick="setMode('approval')">Switch to approval-first</button>
+      <button class="btn-primary btn-small" onclick="setMode('auto')">Switch to full-auto</button>
+    </div>
+    <p class="muted" id="modeNote"></p>
     <div class="row" style="margin-top:10px">
       <button class="btn-primary btn-small" onclick="checkPage()">Check Page connection</button>
       <span id="pageInfo" class="muted"></span>
@@ -91,6 +98,52 @@
   <div class="card" id="draftsCard" style="display:none">
     <h2>Approval queue <span class="badge pending" id="pendingCount"></span></h2>
     <div id="drafts"><p class="muted">Loading…</p></div>
+  </div>
+
+  <div class="card" id="autoCard" style="display:none">
+    <h2>Auto-posting — the agent posts by itself</h2>
+    <p class="muted">The queue below is what the agent publishes on its own (one item per run). Pause stops it immediately. Every auto-post appears in the activity log with its text, time and link.</p>
+    <div class="row">
+      <button class="btn-primary" onclick="genAutoQueue()">Generate topics &amp; queue 3 posts</button>
+      <button class="btn-approve" onclick="runAuto()">Run auto-post now</button>
+      <button class="btn-primary btn-small" onclick="loadAutoQueue()">Refresh queue</button>
+    </div>
+    <div id="autoQueue" style="margin-top:8px"><p class="muted">Loading…</p></div>
+  </div>
+
+  <div class="card" id="topicsCard" style="display:none">
+    <h2>Topics — what to post next</h2>
+    <p class="muted">From your Page's best posts + what people ask in comments + Gemini. There is no Meta trending feed — nothing here is "trending".</p>
+    <div class="row"><button class="btn-primary btn-small" onclick="loadTopics()">Suggest topics</button></div>
+    <div id="topics" style="margin-top:8px"><p class="muted">Tap "Suggest topics".</p></div>
+    <label>Search a topic (in your own posts &amp; comments)</label>
+    <div class="row">
+      <input type="text" id="topicQ" placeholder="e.g. puppy video">
+      <button class="btn-primary" onclick="searchTopics()">Search</button>
+    </div>
+    <div id="topicSearch" style="margin-top:8px"></div>
+  </div>
+
+  <div class="card" id="videosCard" style="display:none">
+    <h2>Videos — performance <button class="btn-primary btn-small" onclick="loadVideos()">Refresh</button></h2>
+    <p class="muted">Views &amp; watch time from insights. The agent reads numbers only — it does not play or watch videos.</p>
+    <div id="videos"><p class="muted">Loading…</p></div>
+  </div>
+
+  <div class="card" id="messagesCard" style="display:none">
+    <h2>Messages <button class="btn-primary btn-small" onclick="loadMessages()">Refresh</button></h2>
+    <p class="muted">Metadata only (who + when + unread count) — message content is not opened here.</p>
+    <div id="messages"><p class="muted">Loading…</p></div>
+  </div>
+
+  <div class="card" id="reelsCard" style="display:none">
+    <h2>Reels — publish (experimental)</h2>
+    <p class="muted">Reels go up via the API but cannot be read, edited or deleted afterwards. 9:16 video, 3–90 seconds, public video URL.</p>
+    <label>Video URL</label>
+    <input type="text" id="reelUrl" placeholder="https://...mp4">
+    <label>Description</label>
+    <input type="text" id="reelDesc" placeholder="Reel caption...">
+    <div class="row" style="margin-top:10px"><button class="btn-primary" onclick="publishReel()">Publish Reel</button></div>
   </div>
 
   <div class="card" id="postsCard" style="display:none">
@@ -129,15 +182,15 @@
     sessionStorage.setItem('fb_admin_token', token);
     setMsg('', true);
     show('loginCard', false);
-    ['statusCard','composeCard','draftsCard','postsCard','insightsCard','auditCard'].forEach(id => show(id, true));
-    loadStatus(); loadDrafts(); loadPosts(); loadInsights(); loadAudit();
+    ['statusCard','composeCard','draftsCard','autoCard','topicsCard','videosCard','messagesCard','reelsCard','postsCard','insightsCard','auditCard'].forEach(id => show(id, true));
+    loadStatus(); loadDrafts(); loadPosts(); loadInsights(); loadAudit(); loadAutoQueue(); loadVideos(); loadMessages();
   }
 
   async function loadStatus() {
     const res = await fetch('/health'); const h = await res.json();
     const c = h.configured || {};
     document.getElementById('statusGrid').innerHTML =
-      '<div>Mode: <b>approval-first</b></div><div>Agent: <b>' + (h.agentEnabled ? 'ON' : 'OFF') + '</b></div>' +
+      '<div>Mode: <b>' + (h.mode === 'full-auto' ? 'FULL-AUTO' : 'approval-first') + '</b></div><div>Agent: <b>' + (h.agentEnabled ? 'ON' : 'OFF') + '</b></div>' +'<div>Auto-paused: <b class="' + (h.autoPaused ? 'err' : 'ok') + '">' + (h.autoPaused ? 'YES — paused' : 'no') + '</b></div>' +'<div>Auto queue: <b>' + (h.counts.autoQueued || 0) + ' queued</b></div>' +
       '<div>Facebook: <b class="' + (c.facebook ? 'ok' : 'err') + '">' + (c.facebook ? 'connected' : 'NOT connected') + '</b></div>' +
       '<div>Gemini captions: <b class="' + (c.gemini ? 'ok' : 'err') + '">' + (c.gemini ? 'ready' : 'not set') + '</b></div>' +
       '<div>Pending drafts: <b>' + (h.counts.pendingDrafts || 0) + '</b></div>' +
@@ -332,6 +385,144 @@
     document.getElementById('audit').innerHTML = d.audit.length ? d.audit.map(a =>
       '<div class="audit"><b>' + esc(a.action) + '</b> — ' + esc(a.result || '') + '<br><span class="muted">' + esc(new Date(a.at).toLocaleString()) + ' ' + esc(a.detail || '') + '</span></div>'
     ).join('') : '<p class="muted">No activity yet.</p>';
+  }
+
+  let curMode = 'auto', curPaused = false;
+
+  async function loadMode() {
+    const d = await api('/api/settings');
+    if (!d) return;
+    curMode = d.mode; curPaused = d.autoPaused;
+    const badge = document.getElementById('modeBadge');
+    badge.textContent = d.mode === 'auto' ? (d.autoPaused ? 'FULL-AUTO — PAUSED' : 'FULL-AUTO') : 'approval-first';
+    badge.className = 'badge ' + (d.autoPaused ? 'failed' : 'scheduled');
+    document.getElementById('pauseBtn').textContent = d.autoPaused ? 'Resume auto-posting' : 'Pause auto-posting';
+    document.getElementById('modeNote').textContent = d.mode === 'auto'
+      ? 'Owner Page: the agent posts by itself from the queue below. Pause stops it at once.'
+      : 'Approval-first: nothing posts until you approve it in the queue. (Client Pages stay on this mode.)';
+  }
+
+  async function setMode(m) {
+    const d = await api('/api/settings', { method: 'POST', body: JSON.stringify({ mode: m }) });
+    if (!d) return;
+    setMsg('Mode: ' + (m === 'auto' ? 'FULL-AUTO' : 'approval-first') + '.', true);
+    loadMode(); loadStatus();
+  }
+
+  async function togglePause() {
+    const d = await api('/api/settings', { method: 'POST', body: JSON.stringify({ autoPaused: !curPaused }) });
+    if (!d) return;
+    setMsg(d.autoPaused ? 'Auto-posting PAUSED.' : 'Auto-posting resumed.', true);
+    loadMode(); loadStatus();
+  }
+
+  async function loadAutoQueue() {
+    const d = await api('/api/auto/queue');
+    if (!d) return;
+    loadMode();
+    const q = d.queue || [];
+    document.getElementById('autoQueue').innerHTML = q.length ? q.map(it =>
+      '<div class="item"><span class="badge ' + (it.status === 'posted' ? 'published' : it.status === 'failed' ? 'failed' : 'pending') + '">' + esc(it.status) + '</span> ' +
+      '<b>' + esc(it.topic || it.kind) + '</b> <span class="muted">' + esc(new Date(it.createdAt).toLocaleString()) + '</span>' +
+      '<div class="msg">' + esc(it.caption || '(no caption yet)') + '</div>' +
+      (it.permalinkUrl ? '<div><a href="' + esc(it.permalinkUrl) + '" target="_blank" rel="noopener">View on Facebook</a></div>' : '') +
+      (it.error ? '<div class="err">' + esc(it.error) + '</div>' : '') +
+      (it.status === 'queued' ? '<div class="row"><button class="btn-reject btn-small" onclick="removeAutoItem(\'' + it.id + '\')">Remove</button></div>' : '') +
+      '</div>'
+    ).join('') : '<p class="muted">Queue is empty. Tap "Generate topics &amp; queue 3 posts".</p>';
+  }
+
+  async function genAutoQueue() {
+    setMsg('Writing captions from Topics…', true);
+    const d = await api('/api/auto/generate', { method: 'POST', body: JSON.stringify({ count: 3 }) });
+    if (!d) return;
+    setMsg(d.items.length + ' posts queued.', true);
+    loadAutoQueue(); loadStatus();
+  }
+
+  async function runAuto() {
+    const d = await api('/api/auto/run', { method: 'POST' });
+    if (!d) return;
+    setMsg('Auto-posted. See the link in the queue.', true);
+    loadAutoQueue(); loadPosts(); loadAudit(); loadStatus();
+  }
+
+  async function removeAutoItem(id) {
+    const res = await fetch('/api/auto/queue/' + encodeURIComponent(id), { method: 'DELETE', headers: { 'x-admin-token': token } });
+    if (!res.ok) { setMsg('Could not remove it.'); return; }
+    loadAutoQueue();
+  }
+
+  async function loadTopics() {
+    const el = document.getElementById('topics'); el.innerHTML = '<p class="muted">Reading your Page…</p>';
+    const d = await api('/api/topics');
+    if (!d) { el.innerHTML = '<p class="muted">Could not load topics.</p>'; return; }
+    el.innerHTML = (d.note ? '<p class="muted">' + esc(d.note) + '</p>' : '') + d.topics.map(t =>
+      '<div class="item"><b>' + esc(t.topic) + '</b> <span class="badge">' + esc(t.source) + '</span>' +
+      (t.engagement ? ' <span class="eng">' + t.engagement + ' engagement</span>' : '') +
+      ' <button class="btn-primary btn-small" onclick="queueTopic(this)" data-topic="' + esc(t.topic) + '">Queue this topic</button></div>'
+    ).join('') || '<p class="muted">No topics yet — post something first.</p>';
+  }
+
+  async function queueTopic(btn) {
+    const topic = btn.getAttribute('data-topic');
+    setMsg('Writing a caption for: ' + topic, true);
+    const cap = await api('/api/captions', { method: 'POST', body: JSON.stringify({ brief: 'Write a Facebook post caption about: ' + topic }) });
+    if (!cap) return;
+    const d = await api('/api/auto/queue', { method: 'POST', body: JSON.stringify({ topic, caption: cap.caption }) });
+    if (!d) return;
+    setMsg('Queued: ' + topic, true);
+    loadAutoQueue(); loadStatus();
+  }
+
+  async function searchTopics() {
+    const q = document.getElementById('topicQ').value.trim();
+    if (!q) { setMsg('Type a topic to search first.'); return; }
+    const el = document.getElementById('topicSearch'); el.innerHTML = '<p class="muted">Searching your Page…</p>';
+    const d = await api('/api/topics/search?q=' + encodeURIComponent(q));
+    if (!d) { el.innerHTML = ''; return; }
+    let html = '<p class="muted">' + esc(d.note || '') + '</p>';
+    html += '<b>On your Page (' + d.matches.length + '):</b>' + (d.matches.length ? d.matches.map(m =>
+      '<div class="item"><div class="msg">' + esc(m.message) + '</div><div class="eng">' + m.engagement + ' engagement' + (m.permalink_url ? ' &nbsp; <a href="' + esc(m.permalink_url) + '" target="_blank" rel="noopener">View</a>' : '') + '</div></div>'
+    ).join('') : '<p class="muted">Nothing on your Page about this yet.</p>');
+    if (d.angles.length) html += '<b>Fresh angles (Gemini):</b>' + d.angles.map(a => '<div class="item">' + esc(a) + '</div>').join('');
+    el.innerHTML = html;
+  }
+
+  async function loadVideos() {
+    const d = await api('/api/videos');
+    if (!d) return;
+    document.getElementById('videos').innerHTML =
+      '<p class="muted">' + esc(d.note || '') + '</p>' +
+      (d.videos.length ? d.videos.map(v =>
+        '<div class="item"><b>' + esc(v.title || v.description || 'Video') + '</b> <span class="muted">' + esc(new Date(v.created_time).toLocaleString()) + ' · ' + (v.length ? Math.round(v.length) + 's' : '?') + '</span>' +
+        '<div class="eng">Views: <b>' + (v.views == null ? '—' : v.views) + '</b> &nbsp; Avg watch: <b>' + (v.avgWatchSeconds == null ? '—' : v.avgWatchSeconds + 's') + '</b>' +
+        (v.permalink_url ? ' &nbsp; <a href="' + esc(v.permalink_url) + '" target="_blank" rel="noopener">Watch</a>' : '') + '</div></div>'
+      ).join('') : '<p class="muted">No videos on the Page yet.</p>');
+  }
+
+  async function loadMessages() {
+    const d = await api('/api/messages');
+    if (!d) return;
+    document.getElementById('messages').innerHTML =
+      '<p class="muted">' + esc(d.note || '') + '</p>' +
+      (d.conversations.length ? d.conversations.map(c =>
+        '<div class="item"><b>' + esc(((c.participants && c.participants.data && c.participants.data[0] && c.participants.data[0].name) || 'Someone')) + '</b>' +
+        ' <span class="muted">' + esc(new Date(c.updated_time).toLocaleString()) + '</span>' +
+        (c.unread_count ? ' <span class="badge pending">' + c.unread_count + ' unread</span>' : '') + '</div>'
+      ).join('') : '<p class="muted">No conversations.</p>');
+  }
+
+  async function publishReel() {
+    const videoUrl = document.getElementById('reelUrl').value.trim();
+    const description = document.getElementById('reelDesc').value.trim();
+    if (!videoUrl) { setMsg('Paste a public video URL first.'); return; }
+    setMsg('Publishing Reel… (this takes a moment)', true);
+    const d = await api('/api/reels', { method: 'POST', body: JSON.stringify({ videoUrl, description }) });
+    if (!d) return;
+    setMsg('Reel published. Video ID: ' + (d.videoId || '—') + ' (Reels cannot be read back via API.)', true);
+    document.getElementById('reelUrl').value = ''; document.getElementById('reelDesc').value = '';
+    loadAudit();
   }
 
   if (token) { document.getElementById('token').value = token; saveToken(); }
