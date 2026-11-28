@@ -1,0 +1,1 @@
+{"$schema":"https://openapi.vercel.sh/vercel.json","framework":null,"functions":{"api/index.js":{"maxDuration":60}},"installCommand":"npm install","rewrites":[{"destination":"/api/index","source":"/(.*)"}]}

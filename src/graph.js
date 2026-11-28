@@ -1,0 +1,216 @@
+// Meta Graph API client — Pages only, official API only.
+// Every request pins the Graph API version (config.graphApiVersion).
+// No token value is ever logged or returned. Errors are returned as data
+// ({ok:false, error:{code,message,type}}) so the dashboard can show Meta's
+// own refusal honestly (e.g. delete restricted, edit on a hand-made post).
+//
+// Rate limits (phase log §4): Page-token calls use Business Use Case limits
+// (4,800 calls/24h x engaged users; a quiet Page has a tiny budget). The
+// X-Business-Use-Case-Usage / X-App-Usage headers are captured on every
+// call and exposed via lastRateUsage() — the dashboard shows them, and the
+// code backs off on errors 32 / 80001 instead of retrying blindly.
+
+const config = require("./config");
+
+const BASE = "https://graph.facebook.com";
+
+let lastRateUsage = null; // {appUsage, bucUsage, at}
+let lastCallAt = null;
+
+function recordRateHeaders(res) {
+  const appUsage = res.headers.get("x-app-usage") || null;
+  const bucUsage = res.headers.get("x-business-use-case-usage") || null;
+  lastRateUsage = { appUsage, bucUsage, at: new Date().toISOString() };
+  lastCallAt = lastRateUsage.at;
+}
+
+function getLastRateUsage() {
+  return lastRateUsage;
+}
+
+function pagePath(template) {
+  return template.replace("{page-id}", config.pageId || "");
+}
+
+async function call({ method = "GET", path, params = {}, body = null }) {
+  if (!config.pageAccessToken) {
+    return { ok: false, error: { code: "page_token_missing", message: "PAGE_ACCESS_TOKEN is not configured in Vercel env vars yet." } };
+  }
+  const url = new URL(`${BASE}/${config.graphApiVersion}${path}`);
+  url.searchParams.set("access_token", config.pageAccessToken);
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== null && v !== "") url.searchParams.set(k, String(v));
+  }
+  const opts = { method, headers: { "Content-Type": "application/json" } };
+  if (body) opts.body = JSON.stringify(body);
+  let res;
+  try {
+    res = await fetch(url.toString(), opts);
+  } catch (e) {
+    return { ok: false, error: { code: "network_error", message: `Could not reach graph.facebook.com: ${e.message || "network error"}` } };
+  }
+  recordRateHeaders(res);
+  let data = {};
+  try {
+    data = await res.json();
+  } catch (e) {
+    return { ok: false, status: res.status, error: { code: "bad_response", message: `Graph API returned HTTP ${res.status} with no JSON body.` } };
+  }
+  if (!res.ok || data.error) {
+    const err = data.error || {};
+    const rateLimited = err.code === 32 || err.code === 80001 || err.code === 4 || err.code === 17;
+    return {
+      ok: false,
+      status: res.status,
+      rateLimited,
+      error: {
+        code: err.code !== undefined ? String(err.code) : `http_${res.status}`,
+        type: err.type || "",
+        message: err.message || `Graph API error (HTTP ${res.status})`,
+        error_subcode: err.error_subcode,
+        fbtrace_id: err.fbtrace_id,
+      },
+    };
+  }
+  return { ok: true, status: res.status, data };
+}
+
+// --- Token / Page (Phase 2) ---
+
+async function checkToken() {
+  if (!config.pageAccessToken || !config.pageId) {
+    return { ok: false, error: { code: "page_not_configured", message: "PAGE_ACCESS_TOKEN and PAGE_ID are not configured yet." } };
+  }
+  const r = await call({ path: pagePath("/{page-id}"), params: { fields: "id,name,fan_count,link,category" } });
+  if (!r.ok) return r;
+  return { ok: true, page: r.data, rateUsage: getLastRateUsage() };
+}
+
+// --- Read (Phase 3) ---
+
+const POST_FIELDS = "id,message,created_time,updated_time,permalink_url,full_picture,likes.summary(true).limit(0),comments.summary(true).limit(0),shares";
+
+async function listPosts(limit = 25) {
+  const r = await call({ path: pagePath("/{page-id}/posts"), params: { fields: POST_FIELDS, limit: Math.min(limit || 25, 50) } });
+  if (!r.ok) return r;
+  return { ok: true, posts: r.data.data || [], paging: r.data.paging || null, rateUsage: getLastRateUsage() };
+}
+
+async function listScheduledPosts(limit = 25) {
+  const r = await call({
+    path: pagePath("/{page-id}/scheduled_posts"),
+    params: { fields: "id,message,created_time,scheduled_publish_time,permalink_url", limit: Math.min(limit || 25, 50) },
+  });
+  if (!r.ok) return r;
+  return { ok: true, posts: r.data.data || [], paging: r.data.paging || null, rateUsage: getLastRateUsage() };
+}
+
+async function getPost(postId) {
+  return call({ path: `/${postId}`, params: { fields: POST_FIELDS } });
+}
+
+// Insights: honest attempt, honest result. Entertaiment Hub has ~17,000
+// followers, so insights are real — the caller shows the returned numbers.
+// If the call fails or returns nothing, the dashboard says so plainly
+// (check token/permissions) and never invents numbers. Metric names come
+// from config (retired names fail the whole call).
+async function getPageInsights() {
+  const r = await call({
+    path: pagePath("/{page-id}/insights"),
+    params: { metric: config.insightMetrics.join(","), period: "days_28" },
+  });
+  if (!r.ok) return { ok: false, error: r.error, note: "Insights call failed — check the token and the read_insights permission." };
+  return { ok: true, data: r.data.data || [], note: (r.data.data || []).length === 0 ? "No insights data returned for this period." : "" };
+}
+
+// Per-post insights (lifetime) — used by the dashboard for top posts.
+async function getPostInsights(postId) {
+  const r = await call({
+    path: `/${postId}/insights`,
+    params: { metric: config.insightMetrics.join(","), period: "lifetime" },
+  });
+  if (!r.ok) return { ok: false, error: r.error };
+  return { ok: true, data: r.data.data || [] };
+}
+
+// --- Publish + Schedule (Phase 4) ---
+
+function toUnixSeconds(isoString) {
+  return Math.floor(new Date(isoString).getTime() / 1000);
+}
+
+async function publishText(message, scheduledTimeIso = null) {
+  const body = { message };
+  if (scheduledTimeIso) {
+    body.published = false;
+    body.scheduled_publish_time = toUnixSeconds(scheduledTimeIso);
+  }
+  return call({ method: "POST", path: pagePath("/{page-id}/feed"), body });
+}
+
+async function publishPhoto(photoUrl, caption, scheduledTimeIso = null) {
+  const body = { url: photoUrl, caption: caption || "" };
+  if (scheduledTimeIso) {
+    body.published = false;
+    body.scheduled_publish_time = toUnixSeconds(scheduledTimeIso);
+  }
+  return call({ method: "POST", path: pagePath("/{page-id}/photos"), body });
+}
+
+// --- Edit + Delete (Phase 5) ---
+
+// Edit works ONLY on posts the app itself created. Graph decides; a refusal
+// is returned as data, not thrown — the dashboard shows Meta's own reason.
+async function editPost(postId, message) {
+  return call({ method: "POST", path: `/${postId}`, body: { message } });
+}
+
+// Delete via API is restricted ("only select developers" per Meta's Page
+// Post reference) — the live test decides. A refusal is returned honestly;
+// the fallback is manual delete in Business Suite.
+async function deletePost(postId) {
+  return call({ method: "DELETE", path: `/${postId}` });
+}
+
+// --- Comments (Phase 5) ---
+
+async function listComments(postId, limit = 25) {
+  const r = await call({
+    path: `/${postId}/comments`,
+    params: { fields: "id,message,from,created_time,like_count,comment_count,is_hidden", limit: Math.min(limit || 25, 50) },
+  });
+  if (!r.ok) return r;
+  return { ok: true, comments: r.data.data || [], rateUsage: getLastRateUsage() };
+}
+
+async function replyComment(commentId, message) {
+  return call({ method: "POST", path: `/${commentId}/comments`, body: { message } });
+}
+
+async function hideComment(commentId, hidden) {
+  return call({ method: "POST", path: `/${commentId}`, body: { is_hidden: Boolean(hidden) } });
+}
+
+async function deleteComment(commentId) {
+  return call({ method: "DELETE", path: `/${commentId}` });
+}
+
+module.exports = {
+  call,
+  checkToken,
+  listPosts,
+  listScheduledPosts,
+  getPost,
+  getPageInsights,
+  getPostInsights,
+  publishText,
+  publishPhoto,
+  editPost,
+  deletePost,
+  listComments,
+  replyComment,
+  hideComment,
+  deleteComment,
+  getLastRateUsage,
+  toUnixSeconds,
+};

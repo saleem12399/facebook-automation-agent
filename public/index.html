@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Facebook Automation Agent — Entertaiment Hub</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #f4f6f8; color: #1a1a1a; }
+  header { background: #1877f2; color: #fff; padding: 14px 16px; }
+  header h1 { margin: 0; font-size: 18px; }
+  header p { margin: 2px 0 0; font-size: 13px; opacity: .85; }
+  main { padding: 12px; max-width: 720px; margin: 0 auto; }
+  .card { background: #fff; border-radius: 10px; padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .card h2 { margin: 0 0 8px; font-size: 15px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  input[type=password], input[type=text], input[type=datetime-local], textarea { flex: 1; min-width: 160px; padding: 10px; font-size: 15px; border: 1px solid #ccc; border-radius: 8px; font-family: inherit; }
+  textarea { width: 100%; min-height: 90px; resize: vertical; }
+  button { padding: 10px 16px; font-size: 15px; border: 0; border-radius: 8px; cursor: pointer; }
+  .btn-primary { background: #1877f2; color: #fff; }
+  .btn-approve { background: #42b72a; color: #fff; }
+  .btn-reject { background: #fff; color: #c0392b; border: 1px solid #c0392b; }
+  .btn-danger { background: #c0392b; color: #fff; }
+  .btn-small { padding: 6px 10px; font-size: 13px; }
+  .badge { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 20px; background: #e8f5e9; color: #2e7d32; }
+  .badge.pending { background: #fff8e1; color: #f57f17; }
+  .badge.published, .badge.sent { background: #e8f5e9; color: #2e7d32; }
+  .badge.scheduled { background: #e3f2fd; color: #1565c0; }
+  .badge.rejected, .badge.failed { background: #fce4ec; color: #c62828; }
+  .badge.agent { background: #e3f2fd; color: #1565c0; }
+  .muted { color: #666; font-size: 13px; }
+  .item { border-top: 1px solid #eee; padding-top: 10px; margin-top: 10px; }
+  .item:first-of-type { border-top: 0; margin-top: 0; padding-top: 0; }
+  .msg { background: #f1f1f1; border-radius: 8px; padding: 8px 10px; margin: 6px 0; font-size: 14px; white-space: pre-wrap; word-break: break-word; }
+  .status-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 14px; }
+  .status-grid b { font-weight: 600; }
+  #msg { color: #c0392b; font-size: 13px; min-height: 18px; }
+  .ok { color: #2e7d32; } .err { color: #c0392b; }
+  label { font-size: 13px; color: #555; display: block; margin: 8px 0 4px; }
+  .eng { font-size: 13px; color: #555; }
+  .eng b { color: #1a1a1a; }
+  .comment { background: #f9f9f9; border-radius: 8px; padding: 8px 10px; margin: 6px 0; font-size: 13px; }
+  .audit { font-size: 13px; border-top: 1px solid #eee; padding: 6px 0; }
+  .audit:first-of-type { border-top: 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Facebook Automation Agent</h1>
+  <p>Entertaiment Hub — approval-first. Nothing posts without your tap.</p>
+</header>
+<main>
+  <div class="card" id="loginCard">
+    <h2>Admin sign-in</h2>
+    <div class="row">
+      <input type="password" id="token" placeholder="Admin token" autocomplete="off">
+      <button class="btn-primary" onclick="saveToken()">Open</button>
+    </div>
+    <p class="muted">The token is stored only on this phone (this browser). Never share it.</p>
+    <div id="msg"></div>
+  </div>
+
+  <div class="card" id="statusCard" style="display:none">
+    <h2>Status</h2>
+    <div class="status-grid" id="statusGrid"></div>
+    <div class="row" style="margin-top:10px">
+      <button class="btn-primary btn-small" onclick="checkPage()">Check Page connection</button>
+      <span id="pageInfo" class="muted"></span>
+    </div>
+  </div>
+
+  <div class="card" id="composeCard" style="display:none">
+    <h2>New post — draft first, approve later</h2>
+    <label>Caption idea (for Gemini — optional)</label>
+    <div class="row">
+      <input type="text" id="brief" placeholder="e.g. funny puppy video, evening post">
+      <button class="btn-primary" onclick="genCaption()">Generate caption</button>
+    </div>
+    <label>Post text (exact text that will be published)</label>
+    <textarea id="message" placeholder="Write the post text here..."></textarea>
+    <label>Photo URL (optional — leave empty for a text post)</label>
+    <input type="text" id="photoUrl" placeholder="https://...">
+    <label>Schedule (optional — 10 min to 29 days ahead; empty = publish on approve)</label>
+    <input type="datetime-local" id="schedTime">
+    <div class="row" style="margin-top:10px">
+      <button class="btn-primary" onclick="saveDraft()">Save as draft</button>
+      <span class="muted">Drafts never post by themselves.</span>
+    </div>
+  </div>
+
+  <div class="card" id="draftsCard" style="display:none">
+    <h2>Approval queue <span class="badge pending" id="pendingCount"></span></h2>
+    <div id="drafts"><p class="muted">Loading…</p></div>
+  </div>
+
+  <div class="card" id="postsCard" style="display:none">
+    <h2>Page posts <button class="btn-primary btn-small" onclick="loadPosts()">Refresh</button></h2>
+    <div id="posts"><p class="muted">Loading…</p></div>
+  </div>
+
+  <div class="card" id="insightsCard" style="display:none">
+    <h2>Analyze — reach &amp; engagement <button class="btn-primary btn-small" onclick="loadInsights()">Refresh</button></h2>
+    <div id="insights"><p class="muted">Loading…</p></div>
+  </div>
+
+  <div class="card" id="auditCard" style="display:none">
+    <h2>Activity log</h2>
+    <div id="audit"><p class="muted">Loading…</p></div>
+  </div>
+</main>
+<script>
+  let token = sessionStorage.getItem('fb_admin_token') || '';
+  let pageConnected = false;
+
+  function show(id, on) { document.getElementById(id).style.display = on ? '' : 'none'; }
+  function setMsg(t, ok) { const m = document.getElementById('msg'); m.textContent = t; m.className = ok ? 'ok' : 'err'; }
+
+  async function api(path, opts) {
+    const res = await fetch(path, Object.assign({ headers: { 'x-admin-token': token, 'Content-Type': 'application/json' } }, opts || {}));
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) { setMsg('Wrong admin token. Try again.'); return null; }
+    if (!res.ok && !data.ok) { setMsg((data.detail || data.error || 'Error') + ''); return null; }
+    return data;
+  }
+
+  function saveToken() {
+    token = document.getElementById('token').value.trim();
+    if (!token) { setMsg('Enter the admin token first.'); return; }
+    sessionStorage.setItem('fb_admin_token', token);
+    setMsg('', true);
+    show('loginCard', false);
+    ['statusCard','composeCard','draftsCard','postsCard','insightsCard','auditCard'].forEach(id => show(id, true));
+    loadStatus(); loadDrafts(); loadPosts(); loadInsights(); loadAudit();
+  }
+
+  async function loadStatus() {
+    const res = await fetch('/health'); const h = await res.json();
+    const c = h.configured || {};
+    document.getElementById('statusGrid').innerHTML =
+      '<div>Mode: <b>approval-first</b></div><div>Agent: <b>' + (h.agentEnabled ? 'ON' : 'OFF') + '</b></div>' +
+      '<div>Facebook: <b class="' + (c.facebook ? 'ok' : 'err') + '">' + (c.facebook ? 'connected' : 'NOT connected') + '</b></div>' +
+      '<div>Gemini captions: <b class="' + (c.gemini ? 'ok' : 'err') + '">' + (c.gemini ? 'ready' : 'not set') + '</b></div>' +
+      '<div>Pending drafts: <b>' + (h.counts.pendingDrafts || 0) + '</b></div>' +
+      '<div>Agent posts: <b>' + (h.counts.agentPosts || 0) + '</b></div>';
+  }
+
+  async function checkPage() {
+    const el = document.getElementById('pageInfo'); el.textContent = 'Checking…';
+    const d = await api('/api/page');
+    if (!d) { el.textContent = ''; return; }
+    pageConnected = true;
+    el.innerHTML = '<span class="ok">Connected: <b>' + esc(d.page.name) + '</b> — ' + (d.page.fan_count || 0) + ' followers</span>';
+  }
+
+  async function genCaption() {
+    const brief = document.getElementById('brief').value.trim();
+    if (!brief) { setMsg('Write a short caption idea first.'); return; }
+    setMsg('Writing caption…', true);
+    const d = await api('/api/captions', { method: 'POST', body: JSON.stringify({ brief }) });
+    if (!d) return;
+    document.getElementById('message').value = d.caption;
+    setMsg('Caption ready — edit it, then save as draft.', true);
+  }
+
+  async function saveDraft() {
+    const message = document.getElementById('message').value.trim();
+    if (!message) { setMsg('Write the post text first.'); return; }
+    const photoUrl = document.getElementById('photoUrl').value.trim();
+    const schedRaw = document.getElementById('schedTime').value;
+    const scheduledTime = schedRaw ? new Date(schedRaw).toISOString() : null;
+    const d = await api('/api/drafts', { method: 'POST', body: JSON.stringify({ message, photoUrl, scheduledTime, brief: document.getElementById('brief').value.trim() }) });
+    if (!d) return;
+    document.getElementById('message').value = ''; document.getElementById('photoUrl').value = ''; document.getElementById('schedTime').value = '';
+    setMsg('Draft saved. Approve it below to publish.', true);
+    loadDrafts(); loadAudit();
+  }
+
+  function esc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+  function draftHtml(d) {
+    const sched = d.scheduledTime ? '<div class="muted">Scheduled for: ' + esc(new Date(d.scheduledTime).toLocaleString()) + '</div>' : '';
+    const link = d.permalinkUrl ? '<div><a href="' + esc(d.permalinkUrl) + '" target="_blank" rel="noopener">View on Facebook</a></div>' : '';
+    const err = d.error ? '<div class="err">' + esc(d.error) + '</div>' : '';
+    let btns = '';
+    if (d.status === 'pending') {
+      btns = '<div class="row"><button class="btn-approve" onclick="approveDraft(\'' + d.id + '\',\'now\')">Publish now</button>' +
+        '<button class="btn-primary" onclick="approveDraft(\'' + d.id + '\',\'schedule\')">Approve &amp; schedule</button>' +
+        '<button class="btn-reject" onclick="rejectDraft(\'' + d.id + '\')">Reject</button></div>';
+    }
+    return '<div class="item"><span class="badge ' + esc(d.status) + '">' + esc(d.status) + '</span> ' +
+      '<span class="badge">' + esc(d.type) + '</span> <span class="muted">' + esc(new Date(d.createdAt).toLocaleString()) + '</span>' +
+      '<div class="msg">' + esc(d.message) + '</div>' + sched + link + err + btns + '</div>';
+  }
+
+  async function loadDrafts() {
+    const d = await api('/api/drafts');
+    if (!d) return;
+    const pend = d.drafts.filter(x => x.status === 'pending').length;
+    document.getElementById('pendingCount').textContent = pend ? pend + ' pending' : 'none pending';
+    document.getElementById('drafts').innerHTML = d.drafts.length ? d.drafts.map(draftHtml).join('') : '<p class="muted">No drafts yet. Write a post above.</p>';
+  }
+
+  async function approveDraft(id, action) {
+    let scheduleAt = null;
+    if (action === 'schedule') {
+      const raw = prompt('Schedule time (YYYY-MM-DD HH:MM, 10 min to 29 days ahead):');
+      if (!raw) return;
+      const t = new Date(raw.replace(' ', 'T'));
+      if (isNaN(t.getTime())) { setMsg('That date did not work. Try YYYY-MM-DD HH:MM.'); return; }
+      scheduleAt = t.toISOString();
+    }
+    const d = await api('/api/drafts/' + id + '/approve', { method: 'POST', body: JSON.stringify({ action, scheduleAt }) });
+    if (!d) return;
+    setMsg(d.note === 'already_decided' ? 'Already decided — nothing published twice.' : 'Done.', true);
+    loadDrafts(); loadPosts(); loadAudit(); loadStatus();
+  }
+
+  async function rejectDraft(id) {
+    if (!confirm('Reject this draft? Nothing will be posted.')) return;
+    const d = await api('/api/drafts/' + id + '/reject', { method: 'POST' });
+    if (!d) return;
+    loadDrafts(); loadAudit();
+  }
+
+  function postHtml(p) {
+    const e = p.engagement || { likes: 0, comments: 0, shares: 0 };
+    const badge = p.isAgentPost ? '<span class="badge agent">agent post — editable</span> ' : '<span class="badge">hand-made — edit not allowed by Meta</span> ';
+    return '<div class="item">' + badge + '<span class="muted">' + esc(new Date(p.created_time).toLocaleString()) + '</span>' +
+      '<div class="msg">' + esc(p.message || '(no text)') + '</div>' +
+      '<div class="eng">👍 <b>' + e.likes + '</b> &nbsp; 💬 <b>' + e.comments + '</b> &nbsp; ↗ <b>' + e.shares + '</b> shares' +
+      (p.permalink_url ? ' &nbsp; <a href="' + esc(p.permalink_url) + '" target="_blank" rel="noopener">View</a>' : '') + '</div>' +
+      '<div class="row" style="margin-top:6px">' +
+      '<button class="btn-primary btn-small" onclick="toggleComments(\'' + p.id + '\')">Comments</button>' +
+      (p.isAgentPost ? '<button class="btn-primary btn-small" onclick="editPost(\'' + p.id + '\')">Edit</button>' : '') +
+      '<button class="btn-danger btn-small" onclick="deletePost(\'' + p.id + '\')">Delete</button></div>' +
+      '<div id="comments-' + p.id + '"></div></div>';
+  }
+
+  async function loadPosts() {
+    const d = await api('/api/posts?limit=25');
+    if (!d) return;
+    document.getElementById('posts').innerHTML = d.posts.length ? d.posts.map(postHtml).join('') : '<p class="muted">No posts found on the Page yet.</p>';
+  }
+
+  async function editPost(id) {
+    const cur = prompt('New post text:');
+    if (cur === null || !cur.trim()) return;
+    const d = await api('/api/posts/' + encodeURIComponent(id) + '/edit', { method: 'POST', body: JSON.stringify({ message: cur.trim() }) });
+    if (!d) return;
+    setMsg('Post edited.', true);
+    loadPosts(); loadAudit();
+  }
+
+  async function deletePost(id) {
+    if (!confirm('Delete this post from Facebook? This cannot be undone.')) return;
+    const res = await fetch('/api/posts/' + encodeURIComponent(id), { method: 'DELETE', headers: { 'x-admin-token': token } });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) { setMsg((d.detail || d.error || 'Delete failed') + (d.fallback ? ' — ' + d.fallback : '')); loadAudit(); return; }
+    setMsg('Post deleted.', true);
+    loadPosts(); loadAudit();
+  }
+
+  async function toggleComments(postId) {
+    const el = document.getElementById('comments-' + postId);
+    if (el.dataset.open === '1') { el.innerHTML = ''; el.dataset.open = '0'; return; }
+    el.dataset.open = '1';
+    el.innerHTML = '<p class="muted">Loading comments…</p>';
+    const d = await api('/api/posts/' + encodeURIComponent(postId) + '/comments');
+    if (!d) { el.innerHTML = ''; el.dataset.open = '0'; return; }
+    if (!d.comments.length) { el.innerHTML = '<p class="muted">No comments on this post.</p>'; return; }
+    el.innerHTML = d.comments.map(c =>
+      '<div class="comment"><b>' + esc((c.from && c.from.name) || 'Someone') + ':</b> ' + esc(c.message || '') +
+      (c.is_hidden ? ' <span class="badge">hidden</span>' : '') +
+      '<div class="row" style="margin-top:4px">' +
+      '<button class="btn-primary btn-small" onclick="replyComment(\'' + c.id + '\',\'' + postId + '\')">Reply</button>' +
+      '<button class="btn-small" onclick="hideComment(\'' + c.id + '\',' + (c.is_hidden ? 'false' : 'true') + ',\'' + postId + '\')">' + (c.is_hidden ? 'Unhide' : 'Hide') + '</button>' +
+      '<button class="btn-danger btn-small" onclick="deleteComment(\'' + c.id + '\',\'' + postId + '\')">Delete</button></div></div>'
+    ).join('');
+  }
+
+  async function replyComment(commentId, postId) {
+    const text = prompt('Your reply:');
+    if (text === null || !text.trim()) return;
+    const d = await api('/api/comments/' + encodeURIComponent(commentId) + '/reply', { method: 'POST', body: JSON.stringify({ message: text.trim() }) });
+    if (!d) return;
+    setMsg('Reply posted.', true);
+    toggleComments(postId); toggleComments(postId);
+  }
+
+  async function hideComment(commentId, hidden, postId) {
+    const d = await api('/api/comments/' + encodeURIComponent(commentId) + '/hide', { method: 'POST', body: JSON.stringify({ hidden }) });
+    if (!d) return;
+    toggleComments(postId); toggleComments(postId);
+  }
+
+  async function deleteComment(commentId, postId) {
+    if (!confirm('Delete this comment?')) return;
+    const res = await fetch('/api/comments/' + encodeURIComponent(commentId), { method: 'DELETE', headers: { 'x-admin-token': token } });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) { setMsg(d.detail || d.error || 'Delete failed'); return; }
+    toggleComments(postId); toggleComments(postId);
+  }
+
+  async function loadInsights() {
+    const d = await api('/api/insights');
+    if (!d) return;
+    const t = d.totals || {};
+    let html = '<div class="status-grid">' +
+      '<div>Posts: <b>' + (t.posts || 0) + '</b></div><div>Total engagement: <b>' + (t.engagement || 0) + '</b></div>' +
+      '<div>Likes: <b>' + (t.likes || 0) + '</b></div><div>Comments: <b>' + (t.comments || 0) + '</b></div>' +
+      '<div>Shares: <b>' + (t.shares || 0) + '</b></div><div>Insights: <b>' + (d.insights ? 'live data' : 'none yet') + '</b></div></div>';
+    if (d.insightsNote) html += '<p class="muted">' + esc(d.insightsNote) + '</p>';
+    if (d.insights && d.insights.length) {
+      html += d.insights.map(m => {
+        const vals = (m.values || []).map(v => (v.value && typeof v.value === 'object') ? JSON.stringify(v.value) : v.value).join(', ');
+        return '<div class="item"><b>' + esc(m.name) + '</b> (' + esc(m.period) + '): ' + esc(vals || '—') + '</div>';
+      }).join('');
+    }
+    if (d.insightsError) html += '<p class="err">' + esc(d.insightsError.message || d.insightsError.code || 'Insights error') + '</p>';
+    html += '<h2 style="margin-top:12px">Top posts</h2>';
+    html += (d.topPosts && d.topPosts.length) ? d.topPosts.map(p =>
+      '<div class="item"><div class="msg">' + esc((p.message || '(no text)').slice(0, 140)) + '</div>' +
+      '<div class="eng">👍 <b>' + p.likes + '</b> &nbsp; 💬 <b>' + p.comments + '</b> &nbsp; ↗ <b>' + p.shares + '</b> &nbsp; total <b>' + p.engagement + '</b>' +
+      (p.permalink_url ? ' &nbsp; <a href="' + esc(p.permalink_url) + '" target="_blank" rel="noopener">View</a>' : '') + '</div></div>'
+    ).join('') : '<p class="muted">No posts yet.</p>';
+    document.getElementById('insights').innerHTML = html;
+  }
+
+  async function loadAudit() {
+    const d = await api('/api/audit');
+    if (!d) return;
+    document.getElementById('audit').innerHTML = d.audit.length ? d.audit.map(a =>
+      '<div class="audit"><b>' + esc(a.action) + '</b> — ' + esc(a.result || '') + '<br><span class="muted">' + esc(new Date(a.at).toLocaleString()) + ' ' + esc(a.detail || '') + '</span></div>'
+    ).join('') : '<p class="muted">No activity yet.</p>';
+  }
+
+  if (token) { document.getElementById('token').value = token; saveToken(); }
+</script>
+</body>
+</html>
