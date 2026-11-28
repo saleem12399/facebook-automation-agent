@@ -24,9 +24,7 @@ function resolveModel(name) {
 
 const PAGE_VOICE = [
   "Page: Entertaiment Hub — entertainment page.",
-  config.pageNiche
-    ? `Page niche/voice (owner-confirmed): ${config.pageNiche}`
-    : "Page niche NOT confirmed yet — keep captions generic and neutral. Do NOT invent a niche, characters, a topic, or a style for the Page.",
+  `Page niche: ${config.pageNiche} (default "entertainment" — owner can confirm or change it).`,
   "Voice: warm, simple, engaging. Short captions, Roman Urdu or English (match the brief's language).",
   "Add 2–4 short hashtags when they fit. Never promise anything the Page cannot do. Never invent prices, dates or giveaways.",
 ].join("\n");
@@ -107,4 +105,70 @@ async function generateTopics({ topPosts, comments }) {
   return { ok: true, topics, model: r.model };
 }
 
-module.exports = { generateCaption, generateTopics };
+// Title + description for a post. Every draft carries both: the title is
+// the hook line, the description is the body. Text/photo posts publish
+// "title + description" as the message; video posts use the native title +
+// description fields. Same model rules as captions (3.6-flash, 8192, no
+// thinkingConfig).
+async function generateTitleDescription(brief) {
+  if (!config.geminiApiKey) {
+    return { ok: false, reason: "gemini_not_configured" };
+  }
+  if (!brief || !String(brief).trim()) {
+    return { ok: false, reason: "empty_brief" };
+  }
+  const model = resolveModel(config.geminiModel);
+  const prompt = `Write a Facebook post TITLE and DESCRIPTION for this Page.\n\n${PAGE_VOICE}\n\nBrief: ${String(brief).trim()}\n\nReturn exactly two lines:\nTITLE: <one short hook line, under 12 words>\nDESCRIPTION: <2–4 short lines, with 2–4 hashtags at the end>`;
+  try {
+    let res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": config.geminiApiKey },
+      body: JSON.stringify({
+        system_instruction: { parts: [{ text: "You write Facebook post titles and descriptions for an entertainment Page. Return only the TITLE: and DESCRIPTION: lines." }] },
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.7, maxOutputTokens: 8192 },
+      }),
+    });
+    if (!res.ok && res.status === 404 && model !== CURRENT_MODEL) {
+      res = await callGenerateContent(CURRENT_MODEL, { brief: prompt });
+    }
+    if (!res.ok) {
+      let detail = "";
+      try {
+        const errBody = await res.json();
+        detail = (errBody?.error?.message || "").slice(0, 200);
+      } catch (e) { /* ignore */ }
+      return { ok: false, reason: `gemini_http_${res.status}${detail ? `: ${detail}` : ""}` };
+    }
+    const data = await res.json();
+    const text = (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("").trim();
+    if (!text) return { ok: false, reason: "gemini_empty" };
+    const titleMatch = text.match(/TITLE:\s*(.+)/i);
+    const descMatch = text.match(/DESCRIPTION:\s*([\s\S]+)/i);
+    return {
+      ok: true,
+      title: (titleMatch ? titleMatch[1] : "").trim(),
+      description: (descMatch ? descMatch[1] : text).trim(),
+      model,
+    };
+  } catch (e) {
+    return { ok: false, reason: `gemini_error_${e.message || "network"}` };
+  }
+}
+
+// Short reply to a comment, in the comment's own language (Roman Urdu,
+// English, or Urdu script — match what the commenter used). Warm, human,
+// one or two lines. Never argue, never promise anything, never share links.
+async function generateCommentReply(commentText) {
+  if (!config.geminiApiKey) {
+    return { ok: false, reason: "gemini_not_configured" };
+  }
+  const r = await generateCaption(
+    `Reply to this Facebook comment in the SAME language the commenter used (Roman Urdu, English, or Urdu script). ` +
+    `Keep it warm and human, 1–2 short lines. If it is a question you cannot answer, say you will check with the Page owner. ` +
+    `Never argue, never promise anything, never share links.\n\nComment: ${String(commentText || "").slice(0, 500)}`
+  );
+  return r;
+}
+
+module.exports = { generateCaption, generateTopics, generateTitleDescription, generateCommentReply };

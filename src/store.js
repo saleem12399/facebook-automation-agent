@@ -19,6 +19,7 @@ const drafts = new Map(); // draftId -> draft record
 const agentPosts = new Map(); // postId -> {postId, draftId, createdAt, permalinkUrl}
 const audit = []; // newest last; listAudit returns newest first
 const autoQueue = new Map(); // autoItemId -> auto queue item
+const repliedComments = new Map(); // commentId -> {replyId, at, text}
 
 const settings = {
   agentEnabled: true, // master on/off for publishing (auto + approval)
@@ -32,11 +33,13 @@ function nextId(prefix) {
   return `${prefix}-${Date.now().toString(36)}-${seq}`;
 }
 
-function addDraft({ message, photoUrl, scheduledTime, source, brief }) {
+function addDraft({ message, title, description, photoUrl, scheduledTime, source, brief }) {
   const id = nextId("dft");
   const draft = {
     id,
     message: message || "",
+    title: title || "",
+    description: description || "",
     photoUrl: photoUrl || "",
     type: photoUrl ? "photo" : "text",
     scheduledTime: scheduledTime || null, // ISO string or null (publish now)
@@ -112,12 +115,14 @@ function listAudit(limit = 50) {
 // POST /api/auto/run publishes the next queued item. A posted item is never
 // published twice (status gate, same duplicate protection as drafts).
 
-function addAutoItem({ topic, brief, caption, photoUrl, videoUrl, kind }) {
+function addAutoItem({ topic, brief, title, description, caption, photoUrl, videoUrl, kind }) {
   const id = nextId("auto");
   const item = {
     id,
     topic: topic || "",
     brief: brief || "",
+    title: title || "",
+    description: description || "",
     caption: caption || "",
     photoUrl: photoUrl || "",
     videoUrl: videoUrl || "",
@@ -162,6 +167,21 @@ function removeAutoItem(id) {
   return autoQueue.delete(id);
 }
 
+// Comment auto-reply tracking: a comment counts as answered when it is in
+// this map OR its comment_count is > 0 (someone already replied) — the
+// scanner never double-replies.
+function markCommentReplied(commentId, replyId, text) {
+  repliedComments.set(commentId, { replyId: replyId || null, at: new Date().toISOString(), text: text || "" });
+}
+
+function hasCommentReply(commentId) {
+  return repliedComments.has(commentId);
+}
+
+function listRepliedComments(limit = 50) {
+  return [...repliedComments.entries()].reverse().slice(0, limit).map(([commentId, v]) => ({ commentId, ...v }));
+}
+
 function counts() {
   const pending = [...drafts.values()].filter((d) => d.status === "pending").length;
   const queued = [...autoQueue.values()].filter((i) => i.status === "queued").length;
@@ -192,5 +212,8 @@ module.exports = {
   nextQueuedAutoItem,
   setAutoItemStatus,
   removeAutoItem,
+  markCommentReplied,
+  hasCommentReply,
+  listRepliedComments,
   counts,
 };

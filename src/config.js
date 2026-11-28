@@ -20,11 +20,10 @@ const config = {
   appId: env("APP_ID"),
 
   // Optional: short description of the Page's niche/voice (owner-confirmed).
-  // Used by Gemini captions. Empty = generic, neutral captions — the agent
-  // must NEVER invent a niche. Entertaiment Hub's niche is unconfirmed
-  // (old page, videos/images already uploaded); set this once the owner
-  // confirms it.
-  pageNiche: env("PAGE_NICHE", ""),
+  // Used by Gemini captions/topics and by web-trend searches. Default is
+  // "entertainment" (the Page is Entertaiment Hub); the owner can confirm
+  // or change it later. The agent must NEVER invent a different niche.
+  pageNiche: env("PAGE_NICHE", "entertainment"),
 
   // Graph API version — pinned in every request (see phase log §4).
   graphApiVersion: env("GRAPH_API_VERSION", "v26.0"),

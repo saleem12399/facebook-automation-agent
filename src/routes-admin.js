@@ -1,22 +1,53 @@
-// Admin API routes (dashboard backend) — Phases 2–5 + full-auto + topics.
-// All routes except /health need the admin token (x-admin-token header or
-// ?token=). The token lives in Vercel env only. Nothing here ever returns
-// a key or token value.
+// Admin API routes (dashboard backend) — Phases 2–5 + full-auto + topics
+// + trending (web search) + Page status + titles/descriptions + comment
+// auto-reply. All routes except /health need the admin token (x-admin-token
+// header or ?token=). The token lives in Vercel env only. Nothing here ever
+// returns a key or token value.
 //
 // MODE (owner decision, 28 Nov 2026 ~17:21 PKT): the OWNER'S Page
 // (Entertaiment Hub) runs FULL-AUTO — the agent posts by itself from the
-// auto queue (POST /api/auto/run, also fired by the daily cron). Client
-// Pages later stay approval-first by default. The mode lives in
-// store.settings.mode ('auto' | 'approval') with a kill switch
-// (settings.autoPaused). The approval queue is kept in both modes: in auto
-// mode it is the visible record of what was posted; in approval mode it is
-// the gate. Every publish/edit/delete is written to the audit log.
+// auto queue (POST /api/auto/run, also fired by the daily cron) and replies
+// to comments by itself (POST /api/comments/scan). Client Pages later stay
+// approval-first by default. The mode lives in store.settings.mode ('auto'
+// | 'approval') with a kill switch (settings.autoPaused). The approval
+// queue is kept in both modes: in auto mode it is the visible record of
+// what was posted; in approval mode it is the gate. Every publish/edit/
+// delete/auto-reply is written to the audit log.
+//
+// TITLES + DESCRIPTIONS (owner confirmation, 28 Nov ~17:24 PKT): every
+// draft/auto item carries a Gemini-written TITLE + DESCRIPTION. Text/photo
+// posts publish "title\n\ndescription" as the message; video posts use the
+// native title + description fields. Editing an app-created post re-writes
+// its message from the new title + description.
+//
+// TRENDING (owner confirmation, 28 Nov ~17:24 PKT): GET /api/trends merges
+// (a) the Page's own data (top posts + comment questions, source labelled
+// "your Page data") and (b) WEB SEARCH trends in the Page's niche (source
+// labelled "web trend"). Meta has no trending-topics API — web trends are
+// never presented as Meta data.
+//
+// PAGE STATUS (owner confirmation, 28 Nov ~17:24 PKT): GET /api/status is
+// the live "Page under its control" view — latest posts, recent comments,
+// insights, and a plain "what is performing / what is not" summary built
+// only from real data.
 
 const express = require("express");
 const config = require("./config");
 const store = require("./store");
 const graph = require("./graph");
-const { generateCaption, generateTopics } = require("./gemini");
+const { generateCaption, generateTopics, generateTitleDescription, generateCommentReply } = require("./gemini");
+const { getWebTrends } = require("./trends");
+
+// Compose the published text of a text/photo post from its title and
+// description. Facebook text/photo posts have no separate title field, so
+// the title is the first line of the message. Video posts use the native
+// title + description fields instead (see graph.publishVideo).
+function composePostText(title, description) {
+  const t = String(title || "").trim();
+  const d = String(description || "").trim();
+  if (t && d) return `${t}\n\n${d}`;
+  return t || d;
+}
 
 const router = express.Router();
 
@@ -120,15 +151,29 @@ router.post("/captions", async (req, res) => {
   res.json({ ok: true, caption: r.text, model: r.model });
 });
 
+// Title + description for a post (owner confirmation 28 Nov ~17:24 PKT):
+// Gemini writes both; the dashboard fills the compose form with them, and
+// the agent publishes WITH them (and can edit them back in later).
+router.post("/titles", async (req, res) => {
+  const brief = (req.body && req.body.brief) || "";
+  const r = await generateTitleDescription(brief);
+  if (!r.ok) return res.status(503).json({ ok: false, error: r.reason });
+  res.json({ ok: true, title: r.title, description: r.description, model: r.model });
+});
+
 router.post("/drafts", (req, res) => {
   const body = req.body || {};
-  const message = String(body.message || "").trim();
+  const title = String(body.title || "").trim();
+  const description = String(body.description || "").trim();
+  // The published message is the composed title + description; a raw
+  // message is still accepted for backwards compatibility.
+  const message = String(body.message || "").trim() || composePostText(title, description);
   const photoUrl = String(body.photoUrl || "").trim();
-  if (!message) return res.status(400).json({ ok: false, error: "empty_message", detail: "Write the post text first." });
+  if (!message) return res.status(400).json({ ok: false, error: "empty_message", detail: "Write a title + description (or the post text) first." });
   if (photoUrl && !/^https?:\/\//i.test(photoUrl)) return res.status(400).json({ ok: false, error: "bad_photo_url", detail: "Photo URL must start with http:// or https://." });
   const sched = validateScheduleTime(body.scheduledTime || null);
   if (!sched.ok) return res.status(400).json({ ok: false, error: sched.error, detail: sched.detail });
-  const draft = store.addDraft({ message, photoUrl, scheduledTime: sched.value, source: body.source || "manual", brief: body.brief || "" });
+  const draft = store.addDraft({ message, title, description, photoUrl, scheduledTime: sched.value, source: body.source || "manual", brief: body.brief || "" });
   store.addAudit({ action: "draft_created", draftId: draft.id, detail: draft.type === "photo" ? "Photo draft" : "Text draft" + (sched.value ? ` (scheduled ${sched.value})` : ""), result: "pending" });
   res.json({ ok: true, draft });
 });
@@ -279,6 +324,96 @@ router.get("/topics/search", async (req, res) => {
   res.json({ ok: true, query: q, matches, commentMatches, angles, note: "Matches are from your own Page only. Angles are Gemini suggestions — not Meta trends (no such API exists)." });
 });
 
+// Trending topics (owner confirmation 28 Nov ~17:24 PKT): what is trending
+// in the Page's niche, from TWO labelled sources — (a) the Page's own data
+// (top posts + comment questions) and (b) WEB SEARCH (Google News RSS in
+// the niche; "web trend"). Web trends are NEVER Meta data — Meta has no
+// trending-topics API. An empty web list just means the search found
+// nothing new; the Page-data topics are the fallback, never invented ones.
+router.get("/trends", async (req, res) => {
+  const niche = String(req.query.niche || "").trim() || config.pageNiche || "entertainment";
+  const sig = await collectPageSignals();
+  if (!sig.ok) return res.status(503).json({ ok: false, error: sig.error.code, detail: sig.error.message });
+  const pageTopics = sig.posts.slice(0, 5).map(topicFromPost).filter(Boolean);
+  const questions = sig.comments
+    .filter((c) => /\?/.test(c.message || ""))
+    .slice(0, 5)
+    .map((c) => ({ topic: (c.message || "").slice(0, 90), source: "your Page data — comment question", postId: null }));
+  const web = await getWebTrends(niche);
+  res.json({
+    ok: true,
+    niche,
+    pageTopics,
+    questions,
+    webTrends: web.ok ? web.items : [],
+    webNote: web.ok
+      ? `Web trends in "${niche}" (source: ${web.via} news search — labelled "web trend", not Meta data).`
+      : `Web trend search unavailable (${web.reason}) — showing your Page data only.`,
+    note: "Trending = your Page's best posts + audience questions + web news in your niche. There is no Meta trending API.",
+  });
+});
+
+// --- Live Page status (owner confirmation 28 Nov ~17:24 PKT) ---
+// "The Page under its control — what is happening there." One view: latest
+// posts, recent comments, real insights, and a plain summary of what is
+// performing and what is not. Every number comes from the live Page —
+// nothing is estimated or invented. When the token is not wired yet this
+// returns the honest 503 (page_not_configured) instead of fake data.
+
+router.get("/status", async (req, res) => {
+  const page = await graph.checkToken();
+  if (!page.ok) return res.status(503).json({ ok: false, error: page.error.code, detail: page.error.message });
+  const posts = await graph.listPosts(10);
+  if (!posts.ok) return res.status(503).json({ ok: false, error: posts.error.code, detail: posts.error.message });
+  const list = posts.posts || [];
+  const insights = await graph.getInsights(list.map((p) => p.id));
+  const totals = {
+    posts: list.length,
+    likes: list.reduce((a, p) => a + (p.engagement?.reactions || 0), 0),
+    comments: list.reduce((a, p) => a + (p.engagement?.comments || 0), 0),
+    shares: list.reduce((a, p) => a + (p.engagement?.shares || 0), 0),
+    views: insights.totals?.post_media_view || 0,
+    clicks: insights.totals?.post_clicks || 0,
+  };
+  totals.engagement = totals.likes + totals.comments + totals.shares;
+  const ranked = [...list].sort((a, b) => (b.engagement?.total || 0) - (a.engagement?.total || 0));
+  const best = ranked[0] || null;
+  const worst = ranked.length > 1 ? ranked[ranked.length - 1] : null;
+  const avgEng = list.length ? Math.round(totals.engagement / list.length) : 0;
+  // Recent comments across the latest posts (for the "what is happening"
+  // view and the reply queue). Only the top 5 posts are scanned here to
+  // stay inside the rate budget; the full scan lives in /comments/scan.
+  const recentComments = [];
+  for (const p of list.slice(0, 5)) {
+    const c = await graph.listComments(p.id, 5);
+    if (c.ok) for (const cm of c.comments || []) recentComments.push({ ...cm, postId: p.id });
+    if (recentComments.length >= 10) break;
+  }
+  const unanswered = recentComments.filter((c) => !store.hasCommentReply(c.id) && (c.comment_count || 0) === 0).length;
+  res.json({
+    ok: true,
+    page: page.page,
+    niche: config.pageNiche || "entertainment",
+    mode: store.settings.mode,
+    autoPaused: store.settings.autoPaused,
+    totals,
+    latestPosts: list.slice(0, 5).map((p) => ({ id: p.id, message: (p.message || "").slice(0, 140), created_time: p.created_time, engagement: p.engagement, permalink_url: p.permalink_url || "" })),
+    recentComments: recentComments.slice(0, 10),
+    unansweredComments: unanswered,
+    summary: {
+      bestPost: best ? { id: best.id, message: (best.message || "").slice(0, 120), engagement: best.engagement } : null,
+      worstPost: worst ? { id: worst.id, message: (worst.message || "").slice(0, 120), engagement: worst.engagement } : null,
+      avgEngagementPerPost: avgEng,
+      verdict: list.length === 0
+        ? "No posts yet on this Page."
+        : (best && (best.engagement?.total || 0) > avgEng * 2)
+          ? `Your best post is performing ${Math.round((best.engagement.total || 0) / Math.max(avgEng, 1))}x your average — make more like it.`
+          : `Posts are performing evenly (avg ${avgEng} engagements per post).`,
+      commentsNeedReply: unanswered > 0 ? `${unanswered} recent comment(s) are waiting for a reply.` : "No recent comments waiting for a reply.",
+    },
+  });
+});
+
 // --- Full-auto engine (owner Page) ---
 
 router.get("/auto/queue", (req, res) => {
@@ -287,17 +422,21 @@ router.get("/auto/queue", (req, res) => {
 
 router.post("/auto/queue", (req, res) => {
   const body = req.body || {};
-  const caption = String(body.caption || "").trim();
-  if (!caption && !String(body.topic || "").trim()) return res.status(400).json({ ok: false, error: "empty_item", detail: "Give a topic or a caption." });
+  const title = String(body.title || "").trim();
+  const description = String(body.description || "").trim();
+  const caption = String(body.caption || "").trim() || composePostText(title, description);
+  if (!caption && !String(body.topic || "").trim()) return res.status(400).json({ ok: false, error: "empty_item", detail: "Give a topic or a title + description." });
   const item = store.addAutoItem({
     topic: String(body.topic || "").trim(),
     brief: String(body.brief || "").trim(),
+    title,
+    description,
     caption,
     photoUrl: String(body.photoUrl || "").trim(),
     videoUrl: String(body.videoUrl || "").trim(),
     kind: body.kind || undefined,
   });
-  store.addAudit({ action: "auto_queued", detail: `Queued: ${(item.topic || item.caption).slice(0, 80)}`, result: "queued" });
+  store.addAudit({ action: "auto_queued", detail: `Queued: ${(item.topic || item.title || item.caption).slice(0, 80)}`, result: "queued" });
   res.json({ ok: true, item });
 });
 
@@ -309,7 +448,9 @@ router.delete("/auto/queue/:id", (req, res) => {
   res.json({ ok: true, removed: req.params.id });
 });
 
-// Generate queue items from Topics: Gemini writes a caption per topic.
+// Generate queue items from Topics: Gemini writes a TITLE + DESCRIPTION
+// per topic (the agent publishes WITH them), composed into the caption for
+// text/photo posts; video posts keep the native title + description.
 router.post("/auto/generate", async (req, res) => {
   const count = Math.min(parseInt(req.body?.count || "3", 10) || 3, 5);
   const sig = await collectPageSignals();
@@ -318,11 +459,13 @@ router.post("/auto/generate", async (req, res) => {
   if (!g.ok) return res.status(503).json({ ok: false, error: g.reason });
   const items = [];
   for (const topic of g.topics.slice(0, count)) {
-    const cap = await generateCaption(`Write a Facebook post caption about: ${topic}. Keep it short and engaging.`);
-    const caption = cap.ok ? cap.text : topic;
-    items.push(store.addAutoItem({ topic, brief: topic, caption, source: "gemini" }));
+    const td = await generateTitleDescription(`Write a Facebook post about: ${topic}.`);
+    const title = td.ok ? td.title : topic;
+    const description = td.ok ? td.description : topic;
+    const caption = composePostText(title, description);
+    items.push(store.addAutoItem({ topic, brief: topic, title, description, caption, source: "gemini" }));
   }
-  store.addAudit({ action: "auto_generated", detail: `${items.length} captions queued from Topics.`, result: "queued" });
+  store.addAudit({ action: "auto_generated", detail: `${items.length} title+description posts queued from Topics.`, result: "queued" });
   res.json({ ok: true, items });
 });
 
@@ -336,7 +479,9 @@ router.post("/auto/run", async (req, res) => {
   const item = store.nextQueuedAutoItem();
   if (!item) return res.status(400).json({ ok: false, error: "queue_empty", detail: "Auto queue is empty — generate topics first." });
   let r;
-  if (item.kind === "video") r = await graph.publishVideo(item.videoUrl, item.topic, item.caption);
+  // Titles + descriptions: video posts use the native title/description
+  // fields; text/photo posts publish the composed "title + description".
+  if (item.kind === "video") r = await graph.publishVideo(item.videoUrl, item.title || item.topic, item.description || item.caption);
   else if (item.kind === "photo") r = await graph.publishPhoto(item.photoUrl, item.caption);
   else r = await graph.publishText(item.caption);
   if (!r.ok) {
@@ -360,7 +505,12 @@ router.post("/auto/run", async (req, res) => {
 // --- Phase 5: Edit + Delete + comments ---
 
 router.post("/posts/:id/edit", async (req, res) => {
-  const message = String((req.body && req.body.message) || "").trim();
+  const body = req.body || {};
+  const title = String(body.title || "").trim();
+  const description = String(body.description || "").trim();
+  // Edit accepts a title + description (composed into the message) or a
+  // raw message — this is the "likh ke update karke upload kar de" flow.
+  const message = String(body.message || "").trim() || composePostText(title, description);
   if (!message) return res.status(400).json({ ok: false, error: "empty_message" });
   const postId = req.params.id;
   const r = await graph.editPost(postId, message);
@@ -368,7 +518,7 @@ router.post("/posts/:id/edit", async (req, res) => {
     store.addAudit({ action: "edit_failed", postId, detail: r.error.message, result: `failed (${r.error.code})` });
     return res.status(503).json({ ok: false, error: r.error.code, detail: r.error.message, note: store.isAgentPost(postId) ? "" : "This post was not created by the agent — Meta only allows editing app-created posts." });
   }
-  store.addAudit({ action: "edited", postId, detail: "Post text updated.", result: "edited" });
+  store.addAudit({ action: "edited", postId, detail: title ? `Post updated with new title: "${title.slice(0, 60)}".` : "Post text updated.", result: "edited" });
   res.json({ ok: true, postId, success: r.data.success !== undefined ? r.data.success : true });
 });
 
@@ -396,8 +546,66 @@ router.post("/comments/:id/reply", async (req, res) => {
   if (!message) return res.status(400).json({ ok: false, error: "empty_message" });
   const r = await graph.replyComment(req.params.id, message);
   if (!r.ok) return res.status(503).json({ ok: false, error: r.error.code, detail: r.error.message });
+  store.markCommentReplied(req.params.id, r.data.id || null, message);
   store.addAudit({ action: "comment_replied", postId: null, detail: `Replied to comment ${req.params.id}.`, result: "replied" });
   res.json({ ok: true, commentId: r.data.id || null });
+});
+
+// Comment auto-reply scan (owner confirmation 28 Nov ~17:24 PKT): reads
+// recent comments on the Page's latest posts, finds the ones nobody has
+// answered yet, and — in FULL-AUTO mode with the kill switch off — replies
+// to each with a short Gemini reply in the commenter's own language.
+// Every auto-reply is written to the audit log WITH the comment it
+// answered, and the comment is marked replied so it is never answered
+// twice. In approval mode (or ?dryRun=true) the scan only LISTS the
+// unanswered comments — nothing is posted.
+// A comment counts as answered when someone already replied to it
+// (comment_count > 0) or the agent replied to it before. The scan covers
+// the top 5 posts, 10 comments each, to stay inside the rate budget.
+router.post("/comments/scan", async (req, res) => {
+  const dryRun = (req.body && req.body.dryRun) === true || req.query.dryRun === "true";
+  const posts = await graph.listPosts(5);
+  if (!posts.ok) return res.status(503).json({ ok: false, error: posts.error.code, detail: posts.error.message });
+  const unanswered = [];
+  for (const p of posts.posts || []) {
+    const c = await graph.listComments(p.id, 10);
+    if (!c.ok) continue;
+    for (const cm of c.comments || []) {
+      if (store.hasCommentReply(cm.id)) continue;
+      if ((cm.comment_count || 0) > 0) continue; // someone already replied
+      unanswered.push({ ...cm, postId: p.id });
+    }
+  }
+  const auto = store.settings.agentEnabled && store.settings.mode === "auto" && !store.settings.autoPaused && !dryRun;
+  const replied = [];
+  const skipped = [];
+  if (!auto) {
+    return res.json({
+      ok: true,
+      mode: store.settings.mode,
+      autoPaused: store.settings.autoPaused,
+      autoReply: false,
+      reason: dryRun ? "dry_run" : store.settings.mode !== "auto" ? "mode_approval" : store.settings.autoPaused ? "auto_paused" : "agent_disabled",
+      unanswered,
+      note: "Approval mode / dry run: unanswered comments listed only — nothing was replied to. Switch to auto mode (or use Reply on a comment) to answer them.",
+    });
+  }
+  for (const cm of unanswered) {
+    const g = await generateCommentReply(cm.message || "");
+    if (!g.ok) {
+      skipped.push({ commentId: cm.id, reason: g.reason });
+      continue;
+    }
+    const r = await graph.replyComment(cm.id, g.text);
+    if (!r.ok) {
+      skipped.push({ commentId: cm.id, reason: `${r.error.code}: ${r.error.message}` });
+      continue;
+    }
+    store.markCommentReplied(cm.id, r.data.id || null, g.text);
+    store.addAudit({ action: "comment_auto_replied", postId: cm.postId, detail: `Auto-replied to comment "${(cm.message || "").slice(0, 80)}" with: "${g.text.slice(0, 80)}"`, result: "replied" });
+    replied.push({ commentId: cm.id, postId: cm.postId, comment: cm.message || "", reply: g.text, replyId: r.data.id || null });
+  }
+  res.json({ ok: true, mode: "auto", autoReply: true, scanned: unanswered.length, replied, skipped, note: replied.length ? `${replied.length} comment(s) auto-replied (each is in the audit log with the comment it answered).` : "No unanswered comments found." });
 });
 
 router.post("/comments/:id/hide", async (req, res) => {
