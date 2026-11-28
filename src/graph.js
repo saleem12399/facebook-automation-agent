@@ -88,7 +88,15 @@ async function checkToken() {
 
 // --- Read (Phase 3) ---
 
-const POST_FIELDS = "id,message,created_time,updated_time,permalink_url,full_picture,likes.summary(true).limit(0),comments.summary(true).limit(0),shares";
+// Post fields for /{page-id}/posts and /{post-id}. NOTE (28 Nov 2026,
+// diagnosed live): likes.summary and comments.summary MUST NOT be listed
+// here — Meta rejects the WHOLE call with (#10) when they are present:
+// likes.summary needs Page Public Content Access even though the Page
+// token HAS pages_read_engagement, and comments.summary needs
+// pages_read_user_content (not in this token). Counts come from the
+// comments edge (/comments/scan, /api/status recent comments) and from
+// post insights instead. All consumers already treat missing counts as 0.
+const POST_FIELDS = "id,message,created_time,updated_time,permalink_url,full_picture,shares";
 
 async function listPosts(limit = 25) {
   const r = await call({ path: pagePath("/{page-id}/posts"), params: { fields: POST_FIELDS, limit: Math.min(limit || 25, 50) } });
