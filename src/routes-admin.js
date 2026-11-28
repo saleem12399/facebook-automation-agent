@@ -679,6 +679,18 @@ router.post("/reels", async (req, res) => {
   res.json({ ok: true, videoId: r.data.video_id || null });
 });
 
+// --- Diagnostics: what permissions does the configured Page token have? ---
+// GET /api/debug-token — admin-only, returns the granted permission list
+// for PAGE_ACCESS_TOKEN (from /me/permissions). No token value is returned.
+// Added 28 Nov 2026 while chasing Graph (#10) on /posts: the System User
+// token HAS pages_read_engagement granted, but the Page token from
+// /me/accounts fails /posts with (#10) — this shows the Page token's own list.
+router.get("/debug-token", async (req, res) => {
+  const r = await graph.call({ path: "/me/permissions" });
+  if (!r.ok) return res.status(503).json({ ok: false, error: r.error.code, detail: r.error.message });
+  res.json({ ok: true, permissions: (r.data.data || []).map((p) => ({ permission: p.permission, status: p.status })) });
+});
+
 // --- One-time wiring: System User token -> Page token (POST /api/exchange) ---
 // DELIBERATE EXCEPTION to this file's "never return a token value" rule,
 // admin-only and one-time: the owner pastes the System User token
