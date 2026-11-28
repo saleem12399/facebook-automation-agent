@@ -679,6 +679,21 @@ router.post("/reels", async (req, res) => {
   res.json({ ok: true, videoId: r.data.video_id || null });
 });
 
+// --- One-time wiring: System User token -> Page token (POST /api/exchange) ---
+// DELIBERATE EXCEPTION to this file's "never return a token value" rule,
+// admin-only and one-time: the owner pastes the System User token
+// (Business Settings, never expires) into Vercel as PAGE_ACCESS_TOKEN,
+// then the parent calls this endpoint once. It returns the Page(s) that
+// token can reach with their real Page access tokens; the parent
+// immediately stores the Entertaiment Hub Page token as PAGE_ACCESS_TOKEN
+// + PAGE_ID in Vercel and redeploys. The dashboard UI never calls this
+// route. Remove it once the Page is wired. No token value is ever logged.
+router.post("/exchange", async (req, res) => {
+  const r = await graph.fetchPageTokens();
+  if (!r.ok) return res.status(503).json({ ok: false, error: r.error.code, detail: r.error.message });
+  res.json({ ok: true, pages: r.pages });
+});
+
 // --- Audit log ---
 
 router.get("/audit", (req, res) => {

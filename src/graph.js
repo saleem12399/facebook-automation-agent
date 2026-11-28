@@ -280,8 +280,25 @@ async function deleteComment(commentId) {
   return call({ method: "DELETE", path: `/${commentId}` });
 }
 
+// --- One-time wiring: System User token -> Page token ---
+// The owner pastes the System User token into Vercel as PAGE_ACCESS_TOKEN
+// (Business Settings -> System Users -> Generate token, expiry Never —
+// the OAuth dialog is broken, so this route avoids it entirely). This call
+// lists the Pages that token can reach, each with its own Page access
+// token. The parent (admin-token holder) then stores the real Page token
+// as PAGE_ACCESS_TOKEN + PAGE_ID in Vercel. Only used once during wiring.
+async function fetchPageTokens() {
+  if (!config.pageAccessToken) {
+    return { ok: false, error: { code: "page_token_missing", message: "PAGE_ACCESS_TOKEN is not configured in Vercel env vars yet." } };
+  }
+  const r = await call({ path: "/me/accounts", params: { fields: "id,name,fan_count,access_token" } });
+  if (!r.ok) return r;
+  return { ok: true, pages: (r.data.data || []).map((p) => ({ id: p.id, name: p.name, fan_count: p.fan_count, access_token: p.access_token })) };
+}
+
 module.exports = {
   call,
+  fetchPageTokens,
   checkToken,
   listPosts,
   listScheduledPosts,
