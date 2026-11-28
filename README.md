@@ -57,4 +57,4 @@ Full plan T1–T20 in `../goals/facebook-automation-agent/hidden_files/phase-log
 
 ## Repo / deploy
 - Repo: https://github.com/saleem12399/facebook-automation-agent
-- Live: https://facebook-automation-agent.vercel.app (domain assigned on first deploy)
+- Live: https://facebook-automation-agent-two.vercel.app (the bare `facebook-automation-agent.vercel.app` belongs to someone else — never use it)
