@@ -366,7 +366,25 @@ router.get("/status", async (req, res) => {
   const posts = await graph.listPosts(10);
   if (!posts.ok) return res.status(503).json({ ok: false, error: posts.error.code, detail: posts.error.message });
   const list = posts.posts || [];
-  const insights = await graph.getInsights(list.map((p) => p.id));
+  const insights = await graph.getInsights(list.slice(0, 5).map((p) => p.id));
+  // Recent comments across the latest posts — fetched IN PARALLEL and
+  // capped at 3 posts so /status stays inside the serverless time budget.
+  // The full scan lives in /comments/scan. Comment counts below are the
+  // comments actually seen (up to 5 per post), not a Page-wide total.
+  const commentLists = await Promise.all(list.slice(0, 3).map((p) => graph.listComments(p.id, 5)));
+  const commentsByPost = {};
+  const recentComments = [];
+  commentLists.forEach((c, i) => {
+    const pid = list[i].id;
+    commentsByPost[pid] = c.ok ? (c.comments || []) : [];
+    if (c.ok) for (const cm of c.comments || []) recentComments.push({ ...cm, postId: pid });
+  });
+  for (const p of list) {
+    const b = (insights.byPost && insights.byPost[p.id]) || { reactions: 0, views: 0, clicks: 0, videoViews: 0 };
+    const shares = p.shares?.count || 0;
+    const comments = (commentsByPost[p.id] || []).length;
+    p.engagement = { reactions: b.reactions, comments, shares, views: b.views, clicks: b.clicks, total: b.reactions + comments + shares };
+  }
   const totals = {
     posts: list.length,
     likes: list.reduce((a, p) => a + (p.engagement?.reactions || 0), 0),
@@ -380,15 +398,6 @@ router.get("/status", async (req, res) => {
   const best = ranked[0] || null;
   const worst = ranked.length > 1 ? ranked[ranked.length - 1] : null;
   const avgEng = list.length ? Math.round(totals.engagement / list.length) : 0;
-  // Recent comments across the latest posts (for the "what is happening"
-  // view and the reply queue). Only the top 5 posts are scanned here to
-  // stay inside the rate budget; the full scan lives in /comments/scan.
-  const recentComments = [];
-  for (const p of list.slice(0, 5)) {
-    const c = await graph.listComments(p.id, 5);
-    if (c.ok) for (const cm of c.comments || []) recentComments.push({ ...cm, postId: p.id });
-    if (recentComments.length >= 10) break;
-  }
   const unanswered = recentComments.filter((c) => !store.hasCommentReply(c.id) && (c.comment_count || 0) === 0).length;
   res.json({
     ok: true,

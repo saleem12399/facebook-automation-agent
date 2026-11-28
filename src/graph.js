@@ -141,6 +141,47 @@ async function getPostInsights(postId) {
   return { ok: true, data: r.data.data || [] };
 }
 
+// Batch per-post insights (used by /api/status). Runs the per-post calls
+// in PARALLEL (Promise.allSettled) so /status stays inside the serverless
+// time budget; one post's failure never kills the whole view. Returns
+// totals for the dashboard plus a per-post map the caller attaches as
+// post.engagement. Metric values can be numbers (views/clicks) or objects
+// (post_reactions_by_type_total returns {like, love, ...} per value) —
+// both are summed. Capped at 5 posts.
+// (Added 28 Nov 2026: /api/status called graph.getInsights, which did not
+// exist — the route threw and the request hung until the client gave up.)
+async function getInsights(postIds) {
+  const ids = (postIds || []).slice(0, 5);
+  const settled = await Promise.allSettled(ids.map((id) => getPostInsights(id)));
+  const totals = { post_media_view: 0, post_clicks: 0, post_reactions_by_type_total: 0, post_video_views: 0 };
+  const byPost = {};
+  const metricValue = (data, name) => {
+    const m = (data || []).find((x) => x.name === name);
+    const vals = (m && m.values) || [];
+    return vals.reduce((a, v) => {
+      const val = v && v.value;
+      if (typeof val === "number") return a + val;
+      if (val && typeof val === "object") return a + Object.values(val).reduce((s, n) => s + (typeof n === "number" ? n : 0), 0);
+      return a;
+    }, 0);
+  };
+  settled.forEach((s, i) => {
+    const id = ids[i];
+    if (s.status !== "fulfilled" || !s.value.ok) { byPost[id] = { reactions: 0, views: 0, clicks: 0, videoViews: 0 }; return; }
+    const d = s.value.data || [];
+    const reactions = metricValue(d, "post_reactions_by_type_total");
+    const views = metricValue(d, "post_media_view");
+    const clicks = metricValue(d, "post_clicks");
+    const videoViews = metricValue(d, "post_video_views");
+    byPost[id] = { reactions, views, clicks, videoViews };
+    totals.post_media_view += views;
+    totals.post_clicks += clicks;
+    totals.post_reactions_by_type_total += reactions;
+    totals.post_video_views += videoViews;
+  });
+  return { ok: true, totals, byPost };
+}
+
 // --- Publish + Schedule (Phase 4) ---
 
 function toUnixSeconds(isoString) {
@@ -313,6 +354,7 @@ module.exports = {
   getPost,
   getPageInsights,
   getPostInsights,
+  getInsights,
   listVideos,
   publishVideo,
   publishReel,
