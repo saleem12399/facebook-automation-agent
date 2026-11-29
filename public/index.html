@@ -105,6 +105,7 @@
       <input type="text" id="brief" placeholder="e.g. funny video, evening post">
       <button class="btn-primary" onclick="genTitleDesc()">Generate title + description</button>
     </div>
+    <div id="titleStatus" class="muted"></div>
     <label>Title (the hook line — published as the first line of the post)</label>
     <input type="text" id="postTitle" placeholder="e.g. Aaj ki sab se funny video!">
     <label>Description (the body — hashtags included)</label>
@@ -221,11 +222,22 @@
   function setMsg(t, ok) { const m = document.getElementById('msg'); m.textContent = t; m.className = ok ? 'ok' : 'err'; }
 
   async function api(path, opts) {
-    const res = await fetch(path, Object.assign({ headers: { 'x-admin-token': token, 'Content-Type': 'application/json' } }, opts || {}));
-    const data = await res.json().catch(() => ({}));
-    if (res.status === 401) { setMsg('Wrong admin token. Try again.'); return null; }
-    if (!res.ok && !data.ok) { setMsg((data.detail || data.error || 'Error') + ''); return null; }
-    return data;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 50000);
+    try {
+      const res = await fetch(path, Object.assign({ headers: { 'x-admin-token': token, 'Content-Type': 'application/json' }, signal: ctrl.signal }, opts || {}));
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401) { setMsg('Wrong admin token. Try again.'); return null; }
+      if (!res.ok && !data.ok) {
+        const raw = (data.detail || data.error || 'Error') + '';
+        const friendly = /429/.test(raw) ? 'Gemini ka quota khatam ho gaya hai — thodi der baad phir try karo.' : (data.reply || raw);
+        setMsg(friendly); return null;
+      }
+      return data;
+    } catch (e) {
+      setMsg(e && e.name === 'AbortError' ? 'Server se jawab nahi aaya (time out) — phir try karo.' : 'Server se rabta nahi ho raha — internet check karo aur phir try karo.');
+      return null;
+    } finally { clearTimeout(timer); }
   }
 
   function saveToken() {
@@ -259,12 +271,15 @@
 
   async function genTitleDesc() {
     const brief = document.getElementById('brief').value.trim();
-    if (!brief) { setMsg('Write a short post idea first.'); return; }
+    const st = document.getElementById('titleStatus');
+    if (!brief) { if (st) st.textContent = 'Pehle upar post idea likho.'; return; }
+    if (st) st.textContent = 'Likha ja raha hai… (thoda wait karo)';
     setMsg('Writing title + description…', true);
     const d = await api('/api/titles', { method: 'POST', body: JSON.stringify({ brief }) });
-    if (!d) return;
+    if (!d) { if (st) st.textContent = 'Nahi bana — upar error likha hai. Dobara try karo.'; return; }
     document.getElementById('postTitle').value = d.title || '';
     document.getElementById('message').value = d.description || '';
+    if (st) st.textContent = 'Title + description tayyar hai — neeche edit karo, phir draft save karo.';
     setMsg('Title + description ready — edit them, then save as draft.', true);
   }
 
