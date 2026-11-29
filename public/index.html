@@ -775,8 +775,32 @@
     input.value = '';
     chatBubble('you', msg);
     saveChatHistory();
-    const typing = chatBubble('agent', 'Kaam kar raha hun, thoda wait karo…');
-    const d = await api('/api/chat', { method: 'POST', body: JSON.stringify({ message: msg }) });
+    // Live status (Muse jaisa): bataye agent abhi kya kar raha hai, aur wait
+    // karte hue status badalta rahe — taaki "loading ho rahi hai ya nahi"
+    // hamesha nazar aaye.
+    const lower = msg.toLowerCase();
+    const stage0 = /delete|mita|hata/.test(lower) ? 'Purani posts ki list bana raha hun…'
+      : /comment/.test(lower) ? 'Comments check kar raha hun…'
+      : /trending/.test(lower) ? 'Trending dekh raha hun…'
+      : /status/.test(lower) ? 'Page ki status dekh raha hun…'
+      : /post|schedule/.test(lower) ? 'Post likh raha hun…'
+      : 'Kaam kar raha hun…';
+    const typing = chatBubble('agent', stage0);
+    const stages = [
+      'Abhi bhi kaam kar raha hun — Facebook se data aa raha hai…',
+      'Thoda aur wait karo — internet slow ho sakta hai…',
+      'Zyada time lag raha hai — agar jawab na aaye to error dikhega…'
+    ];
+    let stageIdx = 0;
+    const stageTimer = setInterval(() => {
+      if (stageIdx < stages.length && typing.isConnected) { typing.firstChild.textContent = stages[stageIdx]; stageIdx++; }
+    }, 8000);
+    let d;
+    try {
+      d = await api('/api/chat', { method: 'POST', body: JSON.stringify({ message: msg }) });
+    } finally {
+      clearInterval(stageTimer);
+    }
     typing.remove();
     if (!d) { chatBubble('agent', lastApiError || 'Kuch ghalat ho gaya — dobara likho.'); saveChatHistory(); return; }
     chatBubble('agent', d.reply || 'Ho gaya.');
