@@ -104,6 +104,34 @@ async function listPosts(limit = 25) {
   return { ok: true, posts: r.data.data || [], paging: r.data.paging || null, rateUsage: getLastRateUsage() };
 }
 
+// Fetch ALL Page posts by following the Graph API paging cursor (50 per
+// page). The Page has far more than 50 posts, so a single listPosts(50)
+// only ever saw the latest 50 — older posts were never listed or deleted.
+// Caps at maxPosts (default 300) / 10 pages so one chat request stays
+// inside the timeout. `truncated` is true when more pages may exist.
+async function listAllPosts(maxPosts = 300) {
+  const cap = Math.max(1, Math.min(maxPosts || 300, 500));
+  const all = [];
+  let after = null;
+  let pages = 0;
+  let truncated = false;
+  while (all.length < cap && pages < 10) {
+    const params = { fields: POST_FIELDS, limit: 50 };
+    if (after) params.after = after;
+    const r = await call({ path: pagePath("/{page-id}/posts"), params });
+    if (!r.ok) return { ok: false, error: r.error, posts: all, truncated: false };
+    const posts = r.data.data || [];
+    if (!posts.length) break;
+    all.push(...posts);
+    pages++;
+    const nextAfter = r.data.paging && r.data.paging.cursors && r.data.paging.cursors.after;
+    if (!nextAfter || nextAfter === after) break;
+    after = nextAfter;
+    if (all.length >= cap) { truncated = true; break; }
+  }
+  return { ok: true, posts: all.slice(0, cap), truncated, rateUsage: getLastRateUsage() };
+}
+
 async function listScheduledPosts(limit = 25) {
   const r = await call({
     path: pagePath("/{page-id}/scheduled_posts"),
@@ -458,6 +486,7 @@ module.exports = {
   fetchPageTokens,
   checkToken,
   listPosts,
+  listAllPosts,
   listScheduledPosts,
   getPost,
   getPageInsights,

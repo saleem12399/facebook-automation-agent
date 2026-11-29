@@ -889,17 +889,19 @@ async function findPostByMatch(match) {
 }
 
 // Helper: aaj se pehle ki posts (delete_old list ke liye). Aaj ki agent
-// posts (submission proof) is mein nahi aati. delete_old case aur chat ki
-// stateless confirmation dono isi ko use karte hain.
+// posts (submission proof) is mein nahi aati. listAllPosts use karta hai
+// (paginated, 300 tak) — sirf latest 50 dekhne se Page ki purani posts
+// reh jati thi. delete_old case aur chat ki stateless confirmation dono
+// isi ko use karte hain.
 async function listOldPosts() {
-  const r = await graph.listPosts(50);
+  const r = await graph.listAllPosts(300);
   if (!r.ok) return { ok: false, error: (r.error && (r.error.message || r.error.code)) || "Posts ki list nahi mil saki." };
   const todayStartMs = new Date(new Date(Date.now() + 5 * 60 * 60 * 1000).toISOString().slice(0, 10) + "T00:00:00+05:00").getTime();
   const old = (r.posts || []).filter((post) => {
     const t = new Date(post.created_time || 0).getTime();
     return t && t < todayStartMs;
   });
-  return { ok: true, old, todayCount: (r.posts || []).length - old.length };
+  return { ok: true, old, todayCount: (r.posts || []).length - old.length, truncated: !!r.truncated };
 }
 
 // "Haan / kar do / ek-ek karke delete kar do" jaisi KHALI approval ko
@@ -1073,7 +1075,8 @@ async function executeChatAction(action, params) {
       const labels = old.map((post, i) => `${i + 1}. "${(post.message || "").replace(/\s+/g, " ").slice(0, 60)}"`);
       store.setPendingChatAction({ action: "delete_bulk", params: { postIds: ids, labels } });
       const note = listed.todayCount ? `\n(Aaj ki ${listed.todayCount} post is list mein nahi hai — wo submission ke liye hain. Unko delete karna hai to naam batao.)` : "";
-      return { reply: `Ye ${old.length} purani posts hain:\n${labels.join("\n")}\nSab ek ek karke delete kar dun? "Haan" likho to kar dunga, "nahi" likho to nahi karunga.${note}`, result: { postIds: ids } };
+      const truncNote = listed.truncated ? `\n(300 se zyada purani posts ho sakti hain — ye delete karne ke baad dobara "purani posts delete karo" likho, baaki ki list aa jayegi.)` : "";
+      return { reply: `Ye ${old.length} purani posts hain:\n${labels.join("\n")}\nSab ek ek karke delete kar dun? "Haan" likho to kar dunga, "nahi" likho to nahi karunga.${note}${truncNote}`, result: { postIds: ids } };
     }
     case "delete_bulk": {
       // Runs only after the user confirmed ("haan") a pending delete_bulk.
@@ -1084,12 +1087,18 @@ async function executeChatAction(action, params) {
       const labels = Array.isArray(p.labels) ? p.labels : ids.map((id, i) => `${i + 1}. ${id}`);
       if (!ids.length) return { reply: "Delete karne ke liye koi post nahi mili." };
       const done = [], failed = [];
-      const results = await Promise.allSettled(ids.map((id) => graph.deletePost(id)));
-      results.forEach((res, i) => {
-        const r = res.status === "fulfilled" ? res.value : { ok: false, error: { message: String((res.reason && res.reason.message) || res.reason || "error") } };
-        if (r.ok) { done.push(labels[i] || ids[i]); store.addAudit({ action: "deleted", postId: ids[i], detail: "Post deleted (bulk, via chat).", result: "deleted" }); }
-        else failed.push(`${labels[i] || ids[i]} (${(r.error && (r.error.message || r.error.code)) || "error"})`);
-      });
+      // Batches of 50 in parallel (not all at once) so a very large bulk
+      // delete does not burst hundreds of simultaneous API calls.
+      for (let start = 0; start < ids.length; start += 50) {
+        const batchIds = ids.slice(start, start + 50);
+        const batchLabels = labels.slice(start, start + 50);
+        const results = await Promise.allSettled(batchIds.map((id) => graph.deletePost(id)));
+        results.forEach((res, i) => {
+          const r = res.status === "fulfilled" ? res.value : { ok: false, error: { message: String((res.reason && res.reason.message) || res.reason || "error") } };
+          if (r.ok) { done.push(batchLabels[i] || batchIds[i]); store.addAudit({ action: "deleted", postId: batchIds[i], detail: "Post deleted (bulk, via chat).", result: "deleted" }); }
+          else failed.push(`${batchLabels[i] || batchIds[i]} (${(r.error && (r.error.message || r.error.code)) || "error"})`);
+        });
+      }
       const okPart = done.length ? `${done.length} post delete ho gayi:\n${done.join("\n")}` : "Koi post delete nahi hui.";
       const failPart = failed.length ? `\n${failed.length} nahi hui (Meta ne mana kar diya):\n${failed.join("\n")}\nJo purani posts app ne nahi banayi, unko Business Suite se manually delete karna hoga.` : "";
       return { reply: `${okPart}${failPart}`, result: { deleted: done.length, failed: failed.length } };
