@@ -78,15 +78,31 @@ router.get("/posts", async (req, res) => {
   const limit = Math.min(parseInt(req.query.limit || "25", 10) || 25, 50);
   const r = await graph.listPosts(limit);
   if (!r.ok) return res.status(503).json({ ok: false, error: r.error.code, detail: r.error.message, rateLimited: r.rateLimited || false });
-  const posts = (r.posts || []).map((p) => ({
-    ...p,
-    engagement: {
-      likes: p.likes?.summary?.total_count || 0,
-      comments: p.comments?.summary?.total_count || 0,
-      shares: p.shares?.count || 0,
-    },
-    isAgentPost: store.isAgentPost(p.id),
-  }));
+  // The posts list carries no like/comment counts (Meta rejects the
+  // summary fields on this token, so they are always 0) — read them from
+  // per-post insights + the comments edge, the same way /api/status does.
+  // First 5 posts get real reactions, first 3 get real comment counts;
+  // shares are real for all (they ride on the post itself).
+  // (Lab test 29 Nov 2026: the list showed 👍0 💬0 for every post.)
+  const list = r.posts || [];
+  const insights = await graph.getInsights(list.slice(0, 5).map((p) => p.id));
+  const commentLists = await Promise.all(list.slice(0, 3).map((p) => graph.listComments(p.id, 5)));
+  const commentsByPost = {};
+  commentLists.forEach((c, i) => { commentsByPost[list[i].id] = c.ok ? (c.comments || []).length : 0; });
+  const posts = list.map((p) => {
+    const b = (insights.byPost && insights.byPost[p.id]) || { reactions: 0, views: 0, clicks: 0, videoViews: 0 };
+    return {
+      ...p,
+      engagement: {
+        likes: b.reactions,
+        comments: commentsByPost[p.id] || 0,
+        shares: p.shares?.count || 0,
+        views: b.views,
+        clicks: b.clicks,
+      },
+      isAgentPost: store.isAgentPost(p.id),
+    };
+  });
   res.json({ ok: true, posts, rateUsage: r.rateUsage || null });
 });
 
@@ -101,13 +117,23 @@ router.get("/posts/scheduled", async (req, res) => {
 // response carries the numbers Meta returned, and an explicit note when
 // Meta returned nothing (never invented numbers).
 router.get("/insights", async (req, res) => {
-  const postsR = await graph.listPosts(50);
+  // Same window and same numbers as /api/status (latest 10 posts,
+  // reactions from per-post insights, comments seen on the latest 3,
+  // shares from the post itself) — the old 50-post ranking read
+  // likes/comments from the posts list, where they are always 0, so
+  // Analyze disagreed with Page status. (Lab test 29 Nov 2026.)
+  const postsR = await graph.listPosts(10);
   if (!postsR.ok) return res.status(503).json({ ok: false, error: postsR.error.code, detail: postsR.error.message });
-  const posts = postsR.posts || [];
+  const list = postsR.posts || [];
+  const insights = await graph.getInsights(list.slice(0, 5).map((p) => p.id));
+  const commentLists = await Promise.all(list.slice(0, 3).map((p) => graph.listComments(p.id, 5)));
+  const commentsByPost = {};
+  commentLists.forEach((c, i) => { commentsByPost[list[i].id] = c.ok ? (c.comments || []).length : 0; });
   let totalLikes = 0, totalComments = 0, totalShares = 0;
-  const ranked = posts.map((p) => {
-    const likes = p.likes?.summary?.total_count || 0;
-    const comments = p.comments?.summary?.total_count || 0;
+  const ranked = list.map((p) => {
+    const b = (insights.byPost && insights.byPost[p.id]) || { reactions: 0, views: 0, clicks: 0, videoViews: 0 };
+    const likes = b.reactions;
+    const comments = commentsByPost[p.id] || 0;
     const shares = p.shares?.count || 0;
     totalLikes += likes; totalComments += comments; totalShares += shares;
     return { id: p.id, message: p.message || "", created_time: p.created_time, permalink_url: p.permalink_url || "", likes, comments, shares, engagement: likes + comments + shares };
@@ -115,7 +141,8 @@ router.get("/insights", async (req, res) => {
   const insightsR = await graph.getPageInsights();
   res.json({
     ok: true,
-    totals: { posts: posts.length, likes: totalLikes, comments: totalComments, shares: totalShares, engagement: totalLikes + totalComments + totalShares },
+    scope: "Latest 10 posts — same window as Page status (reactions from insights, comments seen on the latest 3).",
+    totals: { posts: list.length, likes: totalLikes, comments: totalComments, shares: totalShares, engagement: totalLikes + totalComments + totalShares },
     topPosts: ranked.slice(0, 5),
     insights: insightsR.ok ? insightsR.data : null,
     insightsNote: insightsR.ok ? insightsR.note : (insightsR.note || "Insights unavailable."),
@@ -487,12 +514,33 @@ router.post("/auto/run", async (req, res) => {
   if (store.settings.autoPaused) return res.status(503).json({ ok: false, error: "auto_paused", detail: "Auto-posting is paused (kill switch). Resume it from the dashboard." });
   const item = store.nextQueuedAutoItem();
   if (!item) return res.status(400).json({ ok: false, error: "queue_empty", detail: "Auto queue is empty — generate topics first." });
+  // Topic-only items arrive with an empty caption (the queue route only
+  // composes from title + description). Generate them here — the agent
+  // writes the post itself — and NEVER publish an empty message.
+  // (Lab test 29 Nov 2026: a topic-only item published "" and Meta
+  // refused it with (#197) "The post is empty.")
+  let caption = item.caption || "";
+  let title = item.title || "";
+  let description = item.description || "";
+  if (!caption && item.topic) {
+    const td = await generateTitleDescription(`Write a Facebook post about: ${item.topic}.`);
+    if (td.ok) {
+      title = td.title; description = td.description;
+      caption = composePostText(title, description);
+      store.setAutoItemStatus(item.id, "queued", { title, description, caption });
+    }
+  }
+  if (item.kind !== "video" && !caption.trim()) {
+    store.setAutoItemStatus(item.id, "failed", { error: "empty_caption: Gemini did not return a title/description for this topic — nothing was published." });
+    store.addAudit({ action: "auto_post_failed", detail: "Empty caption — Gemini returned nothing for this topic.", result: "failed (empty_caption)" });
+    return res.status(503).json({ ok: false, error: "empty_caption", detail: "Gemini did not return a title/description for this topic, so nothing was published. Try again or queue a post with its own text.", item: store.getAutoItem(item.id) });
+  }
   let r;
   // Titles + descriptions: video posts use the native title/description
   // fields; text/photo posts publish the composed "title + description".
-  if (item.kind === "video") r = await graph.publishVideo(item.videoUrl, item.title || item.topic, item.description || item.caption);
-  else if (item.kind === "photo") r = await graph.publishPhoto(item.photoUrl, item.caption);
-  else r = await graph.publishText(item.caption);
+  if (item.kind === "video") r = await graph.publishVideo(item.videoUrl, title || item.topic, description || caption);
+  else if (item.kind === "photo") r = await graph.publishPhoto(item.photoUrl, caption);
+  else r = await graph.publishText(caption);
   if (!r.ok) {
     // Token not wired yet: keep the item QUEUED so it can post after the
     // parent sets PAGE_ACCESS_TOKEN — do not burn the queue item.
@@ -507,7 +555,7 @@ router.post("/auto/run", async (req, res) => {
   const permalink = postId ? `https://www.facebook.com/${postId}` : "";
   store.setAutoItemStatus(item.id, "posted", { postId, permalinkUrl: permalink });
   store.recordAgentPost({ postId, draftId: null, permalinkUrl: permalink });
-  store.addAudit({ action: "auto_posted", postId, detail: `Auto-posted (${item.kind}): ${item.caption.slice(0, 80)}`, result: "posted" });
+  store.addAudit({ action: "auto_posted", postId, detail: `Auto-posted (${item.kind}): ${caption.slice(0, 80)}`, result: "posted" });
   res.json({ ok: true, item: store.getAutoItem(item.id) });
 });
 
@@ -641,19 +689,41 @@ router.get("/videos", async (req, res) => {
   const r = await graph.listVideos(25);
   if (!r.ok) return res.status(503).json({ ok: false, error: r.error.code, detail: r.error.message });
   const videos = r.videos || [];
-  const withStats = [];
-  for (const v of videos.slice(0, 10)) {
-    const ins = await graph.getPostInsights(v.id);
+  // A video's own id carries no post insights — read them from the Page
+  // POST that published the video (matched by description + closest
+  // created_time). (Lab test 29 Nov 2026: every video showed Views:—.)
+  const postsR = await graph.listPosts(50);
+  const posts = postsR.ok ? (postsR.posts || []) : [];
+  const byDesc = {};
+  for (const p of posts) {
+    const key = (p.message || "").trim().toLowerCase();
+    if (!key) continue;
+    (byDesc[key] = byDesc[key] || []).push(p);
+  }
+  const matched = videos.slice(0, 10).map((v) => {
+    const key = (v.description || "").trim().toLowerCase();
+    let post = null, bestDt = Infinity;
+    for (const p of byDesc[key] || []) {
+      const dt = Math.abs(new Date(p.created_time).getTime() - new Date(v.created_time).getTime());
+      if (dt < bestDt) { bestDt = dt; post = p; }
+    }
+    return { v, post };
+  });
+  const settled = await Promise.allSettled(matched.map(({ post }) => post ? graph.getPostInsights(post.id) : Promise.resolve({ ok: false })));
+  const withStats = matched.map(({ v, post }, i) => {
     let views = null, avgWatch = null;
-    if (ins.ok) {
+    const ins = settled[i].status === "fulfilled" ? settled[i].value : null;
+    if (ins && ins.ok) {
       for (const m of ins.data || []) {
         const val = m.values && m.values[0] && m.values[0].value;
-        if (m.name === "post_video_views") views = typeof val === "number" ? val : null;
-        if (m.name === "post_video_avg_time_watched") avgWatch = typeof val === "number" ? val : null;
+        if (typeof val !== "number") continue;
+        if (m.name === "post_video_views") views = val;
+        if (m.name === "post_media_view" && views == null) views = val;
+        if (m.name === "post_video_avg_time_watched") avgWatch = val;
       }
     }
-    withStats.push({ ...v, views, avgWatchSeconds: avgWatch });
-  }
+    return { ...v, views, avgWatchSeconds: avgWatch, postId: post ? post.id : null };
+  });
   for (const v of videos.slice(10)) withStats.push({ ...v, views: null, avgWatchSeconds: null });
   res.json({
     ok: true,

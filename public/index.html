@@ -166,6 +166,12 @@
     <div class="row" style="margin-top:10px"><button class="btn-primary" onclick="publishReel()">Publish Reel</button></div>
   </div>
 
+  <div class="card" id="scheduledCard" style="display:none">
+    <h2>Scheduled posts <button class="btn-primary btn-small" onclick="loadScheduled()">Refresh</button></h2>
+    <p class="muted">Posts the agent scheduled on Meta — they go live by themselves at the set time.</p>
+    <div id="scheduledPosts"><p class="muted">Loading…</p></div>
+  </div>
+
   <div class="card" id="postsCard" style="display:none">
     <h2>Page posts <button class="btn-primary btn-small" onclick="loadPosts()">Refresh</button></h2>
     <div id="posts"><p class="muted">Loading…</p></div>
@@ -202,8 +208,8 @@
     sessionStorage.setItem('fb_admin_token', token);
     setMsg('', true);
     show('loginCard', false);
-    ['statusCard','pageStatusCard','composeCard','draftsCard','autoCard','trendsCard','topicsCard','commentsCard','videosCard','messagesCard','reelsCard','postsCard','insightsCard','auditCard'].forEach(id => show(id, true));
-    loadStatus(); loadPageStatus(); loadDrafts(); loadPosts(); loadInsights(); loadAudit(); loadAutoQueue(); loadVideos(); loadMessages();
+    ['statusCard','pageStatusCard','composeCard','draftsCard','autoCard','scheduledCard','trendsCard','topicsCard','commentsCard','videosCard','messagesCard','reelsCard','postsCard','insightsCard','auditCard'].forEach(id => show(id, true));
+    loadStatus(); loadPageStatus(); loadDrafts(); loadScheduled(); loadPosts(); loadInsights(); loadAudit(); loadAutoQueue(); loadVideos(); loadMessages();
   }
 
   async function loadStatus() {
@@ -391,6 +397,18 @@
     document.getElementById('posts').innerHTML = d.posts.length ? d.posts.map(postHtml).join('') : '<p class="muted">No posts found on the Page yet.</p>';
   }
 
+  async function loadScheduled() {
+    const d = await api('/api/posts/scheduled');
+    if (!d) { document.getElementById('scheduledPosts').innerHTML = '<p class="muted">Could not load scheduled posts.</p>'; return; }
+    const list = d.posts || [];
+    document.getElementById('scheduledPosts').innerHTML = list.length ? list.map(p => {
+      const t = typeof p.scheduled_publish_time === 'number' ? new Date(p.scheduled_publish_time * 1000) : new Date(p.scheduled_publish_time);
+      return '<div class="item"><span class="badge scheduled">scheduled</span> <span class="muted">' + esc(t.toLocaleString()) + '</span>' +
+        '<div class="msg">' + esc((p.message || '(no text)').slice(0, 200)) + '</div>' +
+        (p.permalink_url ? '<div><a href="' + esc(p.permalink_url) + '" target="_blank" rel="noopener">View</a></div>' : '') + '</div>';
+    }).join('') : '<p class="muted">No scheduled posts.</p>';
+  }
+
   async function editPost(id) {
     const title = prompt('New TITLE (leave empty to write plain text instead):');
     if (title === null) return;
@@ -467,7 +485,8 @@
     let html = '<div class="status-grid">' +
       '<div>Posts: <b>' + (t.posts || 0) + '</b></div><div>Total engagement: <b>' + (t.engagement || 0) + '</b></div>' +
       '<div>Likes: <b>' + (t.likes || 0) + '</b></div><div>Comments: <b>' + (t.comments || 0) + '</b></div>' +
-      '<div>Shares: <b>' + (t.shares || 0) + '</b></div><div>Insights: <b>' + (d.insights ? 'live data' : 'none yet') + '</b></div></div>';
+      '<div>Shares: <b>' + (t.shares || 0) + '</b></div><div>Insights: <b>' + ((d.insights && d.insights.length) ? 'live data' : 'none yet') + '</b></div></div>';
+    if (d.scope) html += '<p class="muted">' + esc(d.scope) + '</p>';
     if (d.insightsNote) html += '<p class="muted">' + esc(d.insightsNote) + '</p>';
     if (d.insights && d.insights.length) {
       html += d.insights.map(m => {
@@ -609,7 +628,8 @@
 
   async function loadMessages() {
     const d = await api('/api/messages');
-    if (!d) return;
+    if (!d) { document.getElementById('messages').innerHTML = '<p class="muted">Messenger inbox is not connected — the Page token has no pages_messaging permission. The agent works on Page posts and comments, not the Messenger inbox.</p>'; return; }
+    if (!d.conversations) { document.getElementById('messages').innerHTML = '<p class="muted">No conversations.</p>'; return; }
     document.getElementById('messages').innerHTML =
       '<p class="muted">' + esc(d.note || '') + '</p>' +
       (d.conversations.length ? d.conversations.map(c =>
