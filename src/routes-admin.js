@@ -1077,15 +1077,19 @@ async function executeChatAction(action, params) {
     }
     case "delete_bulk": {
       // Runs only after the user confirmed ("haan") a pending delete_bulk.
+      // Deletes run in PARALLEL (not one by one) — sequential deletes took
+      // 20-50s and the chat timed out at 50s, so the user saw "time out"
+      // while the server was still deleting. Parallel takes ~3-5s total.
       const ids = Array.isArray(p.postIds) ? p.postIds : [];
       const labels = Array.isArray(p.labels) ? p.labels : ids.map((id, i) => `${i + 1}. ${id}`);
       if (!ids.length) return { reply: "Delete karne ke liye koi post nahi mili." };
       const done = [], failed = [];
-      for (let i = 0; i < ids.length; i++) {
-        const r = await graph.deletePost(ids[i]);
+      const results = await Promise.allSettled(ids.map((id) => graph.deletePost(id)));
+      results.forEach((res, i) => {
+        const r = res.status === "fulfilled" ? res.value : { ok: false, error: { message: String((res.reason && res.reason.message) || res.reason || "error") } };
         if (r.ok) { done.push(labels[i] || ids[i]); store.addAudit({ action: "deleted", postId: ids[i], detail: "Post deleted (bulk, via chat).", result: "deleted" }); }
-        else failed.push(`${labels[i] || ids[i]} (${r.error.message || r.error.code})`);
-      }
+        else failed.push(`${labels[i] || ids[i]} (${(r.error && (r.error.message || r.error.code)) || "error"})`);
+      });
       const okPart = done.length ? `${done.length} post delete ho gayi:\n${done.join("\n")}` : "Koi post delete nahi hui.";
       const failPart = failed.length ? `\n${failed.length} nahi hui (Meta ne mana kar diya):\n${failed.join("\n")}\nJo purani posts app ne nahi banayi, unko Business Suite se manually delete karna hoga.` : "";
       return { reply: `${okPart}${failPart}`, result: { deleted: done.length, failed: failed.length } };
@@ -1145,6 +1149,20 @@ router.post("/chat", async (req, res) => {
       store.addAudit({ action: "deleted", postId: post.id, detail: "Post deleted (via chat).", result: "deleted" });
       return res.json({ ok: true, reply: "Post delete ho gayi.", action: "delete_post", result: { postId: post.id } });
     }
+  }
+  // Agar user "haan delete karo" keh raha hai lekin na pending hai na list
+  // dikhi (jaise timeout ke baad), to Gemini ko khud se "delete ho rahi
+  // hain" kehne mat do — asal haal check karo: purani posts abhi bhi hain
+  // ya delete ho gayi? Sach batao, aur agar bachi hain to dobara poochho.
+  const mentionsDelete = /delete|delte|mita|hata/i.test(message);
+  if (!pending && yes && mentionsDelete && lastAgent && !/purani posts hain|delete kar dun\?/i.test(lastAgent.text)) {
+    const listed = await listOldPosts();
+    if (!listed.ok) return res.json({ ok: true, reply: `Posts ki list nahi mil saki: ${listed.error}`, action: "answer" });
+    if (!listed.old.length) return res.json({ ok: true, reply: "Koi purani post nahi bachi — sab delete ho chuki hain.", action: "answer" });
+    const ids = listed.old.map((p) => p.id);
+    const labels = listed.old.map((p, i) => `${i + 1}. "${(p.message || "").replace(/\s+/g, " ").slice(0, 60)}"`);
+    store.setPendingChatAction({ action: "delete_bulk", params: { postIds: ids, labels } });
+    return res.json({ ok: true, reply: `Abhi bhi ${listed.old.length} purani posts hain (delete nahi hui):\n${labels.join("\n")}\nSab ek ek karke delete kar dun? "Haan" likho to kar dunga.`, action: "delete_old", result: { postIds: ids } });
   }
   const nowIso = new Date(Date.now() + 5 * 60 * 60 * 1000).toISOString().replace("Z", "+05:00");
   const g = await generateChatAction(message, nowIso, history);
