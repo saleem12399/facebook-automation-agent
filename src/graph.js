@@ -147,11 +147,11 @@ async function getPostInsights(postId) {
 // totals for the dashboard plus a per-post map the caller attaches as
 // post.engagement. Metric values can be numbers (views/clicks) or objects
 // (post_reactions_by_type_total returns {like, love, ...} per value) —
-// both are summed. Capped at 5 posts.
+// both are summed. Capped at 10 posts.
 // (Added 28 Nov 2026: /api/status called graph.getInsights, which did not
 // exist — the route threw and the request hung until the client gave up.)
 async function getInsights(postIds) {
-  const ids = (postIds || []).slice(0, 5);
+  const ids = (postIds || []).slice(0, 10);
   const settled = await Promise.allSettled(ids.map((id) => getPostInsights(id)));
   const totals = { post_media_view: 0, post_clicks: 0, post_reactions_by_type_total: 0, post_video_views: 0 };
   const byPost = {};

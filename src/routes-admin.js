@@ -81,11 +81,11 @@ router.get("/posts", async (req, res) => {
   // The posts list carries no like/comment counts (Meta rejects the
   // summary fields on this token, so they are always 0) — read them from
   // per-post insights + the comments edge, the same way /api/status does.
-  // First 5 posts get real reactions and comment counts;
+  // First 10 posts get real reactions; first 5 get real comment counts;
   // shares are real for all (they ride on the post itself).
   // (Lab test 29 Nov 2026: the list showed 👍0 💬0 for every post.)
   const list = r.posts || [];
-  const insights = await graph.getInsights(list.slice(0, 5).map((p) => p.id));
+  const insights = await graph.getInsights(list.slice(0, 10).map((p) => p.id));
   const commentLists = await Promise.all(list.slice(0, 5).map((p) => graph.listComments(p.id, 5)));
   const commentsByPost = {};
   commentLists.forEach((c, i) => { commentsByPost[list[i].id] = c.ok ? (c.comments || []).length : 0; });
@@ -125,7 +125,7 @@ router.get("/insights", async (req, res) => {
   const postsR = await graph.listPosts(10);
   if (!postsR.ok) return res.status(503).json({ ok: false, error: postsR.error.code, detail: postsR.error.message });
   const list = postsR.posts || [];
-  const insights = await graph.getInsights(list.slice(0, 5).map((p) => p.id));
+  const insights = await graph.getInsights(list.slice(0, 10).map((p) => p.id));
   const commentLists = await Promise.all(list.slice(0, 5).map((p) => graph.listComments(p.id, 5)));
   const commentsByPost = {};
   commentLists.forEach((c, i) => { commentsByPost[list[i].id] = c.ok ? (c.comments || []).length : 0; });
@@ -393,7 +393,7 @@ router.get("/status", async (req, res) => {
   const posts = await graph.listPosts(10);
   if (!posts.ok) return res.status(503).json({ ok: false, error: posts.error.code, detail: posts.error.message });
   const list = posts.posts || [];
-  const insights = await graph.getInsights(list.slice(0, 5).map((p) => p.id));
+  const insights = await graph.getInsights(list.slice(0, 10).map((p) => p.id));
   // Recent comments across the latest posts — fetched IN PARALLEL and
   // capped at 5 posts so /status stays inside the serverless time budget.
   // The full scan lives in /comments/scan. Comment counts below are the
@@ -719,7 +719,7 @@ router.get("/videos", async (req, res) => {
         if (typeof val !== "number") continue;
         if (m.name === "post_video_views") views = val;
         if (m.name === "post_media_view" && views == null) views = val;
-        if (m.name === "post_video_avg_time_watched") avgWatch = val;
+        if (m.name === "post_video_avg_time_watched") avgWatch = Math.round(val / 100) / 10; // Meta returns ms — convert to seconds
       }
     }
     return { ...v, views, avgWatchSeconds: avgWatch, postId: post ? post.id : null };
