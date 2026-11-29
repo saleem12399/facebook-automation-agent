@@ -221,21 +221,24 @@
   function show(id, on) { document.getElementById(id).style.display = on ? '' : 'none'; }
   function setMsg(t, ok) { const m = document.getElementById('msg'); m.textContent = t; m.className = ok ? 'ok' : 'err'; }
 
+  let lastApiError = '';
   async function api(path, opts) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 50000);
     try {
       const res = await fetch(path, Object.assign({ headers: { 'x-admin-token': token, 'Content-Type': 'application/json' }, signal: ctrl.signal }, opts || {}));
       const data = await res.json().catch(() => ({}));
-      if (res.status === 401) { setMsg('Wrong admin token. Try again.'); return null; }
+      if (res.status === 401) { lastApiError = 'Wrong admin token. Try again.'; setMsg(lastApiError); return null; }
       if (!res.ok && !data.ok) {
         const raw = (data.detail || data.error || 'Error') + '';
         const friendly = /429/.test(raw) ? 'Gemini ka quota khatam ho gaya hai — thodi der baad phir try karo.' : (data.reply || raw);
-        setMsg(friendly); return null;
+        lastApiError = friendly; setMsg(friendly); return null;
       }
+      lastApiError = '';
       return data;
     } catch (e) {
-      setMsg(e && e.name === 'AbortError' ? 'Server se jawab nahi aaya (time out) — phir try karo.' : 'Server se rabta nahi ho raha — internet check karo aur phir try karo.');
+      lastApiError = e && e.name === 'AbortError' ? 'Server se jawab nahi aaya (time out) — phir try karo.' : 'Server se rabta nahi ho raha — internet check karo aur phir try karo.';
+      setMsg(lastApiError);
       return null;
     } finally { clearTimeout(timer); }
   }
@@ -772,10 +775,10 @@
     input.value = '';
     chatBubble('you', msg);
     saveChatHistory();
-    const typing = chatBubble('agent', '…');
+    const typing = chatBubble('agent', 'Kaam kar raha hun, thoda wait karo…');
     const d = await api('/api/chat', { method: 'POST', body: JSON.stringify({ message: msg }) });
     typing.remove();
-    if (!d) { chatBubble('agent', 'Kuch ghalat ho gaya — dobara likho.'); saveChatHistory(); return; }
+    if (!d) { chatBubble('agent', lastApiError || 'Kuch ghalat ho gaya — dobara likho.'); saveChatHistory(); return; }
     chatBubble('agent', d.reply || 'Ho gaya.');
     saveChatHistory();
     loadPosts(); loadDrafts(); loadAutoQueue(); loadStatus(); loadAudit();
