@@ -480,6 +480,62 @@
       </div>
     </section>
 
+    <!-- ============ 11. VIDEO STUDIO ============ -->
+    <section class="page" id="page-video">
+      <div class="card">
+        <h2>Video Studio — open-source video, apne app ke andar</h2>
+        <p class="sub">AI video banao — free Hugging Face GPU par, open-source models (LTX-2.3 aur Wan Fast) se. Koi card nahi, koi subscription nahi. Video yahin banti hai, phir editing karke Page par post karo.</p>
+        <p class="muted">Free HF GPU: <b>5 min/day</b> — LTX se ~10–15 second video/day, Wan se ~25–30 second/day. <b>1 minute/day ke liye Google Flow se top-up karo</b> (flow.google.com — Veo 3.1 Lite, 5 clips/day).</p>
+      </div>
+
+      <div class="card">
+        <h2>Hugging Face token</h2>
+        <p class="sub">Token save karo to poora 5 min/day GPU quota milega. Token ke baghair bhi Generate chalega — lekin sirf 2 min/day, low priority (queue mein zyada wait).</p>
+        <label for="vsToken">HF Access Token (huggingface.co → Settings → Access Tokens → New token)</label>
+        <div class="row">
+          <input type="password" id="vsToken" placeholder="hf_..." autocomplete="off" style="flex:1">
+          <button class="btn" onclick="saveHfToken()">Save token</button>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <span id="vsTokenState" class="badge gray">Token: not set</span>
+          <button class="btn ghost sm" onclick="clearHfToken()">Remove token</button>
+        </div>
+        <p class="muted" style="margin-top:8px">Token sirf is phone ke browser mein save hota hai (jaise admin password) — code mein ya server par kabhi nahi jata. HF account abhi nahi hai to pehle huggingface.co par free account banao, phir token yahan paste karo.</p>
+      </div>
+
+      <div class="card">
+        <h2>Video banao</h2>
+        <label for="vsPrompt">Prompt — kya dikhana hai? (English mein likho)</label>
+        <textarea id="vsPrompt">golden puppy and white kitten with pink collar play in an enchanted forest, cherry blossom petals falling, soft natural motion</textarea>
+        <label for="vsImage">Reference image — character ki photo (optional, lekin characters same rakhne ke liye behtar)</label>
+        <div class="row">
+          <input type="file" id="vsImage" accept="image/jpeg,image/png,image/webp" style="flex:1" onchange="vsOnImageChange(this)">
+          <button class="btn ghost sm" onclick="vsClearImage()">Remove</button>
+        </div>
+        <img id="vsImgPreview" style="display:none;max-width:160px;border-radius:9px;margin-top:8px" alt="Reference image preview">
+        <p class="muted" id="vsImageNote">Image nahi di to sirf prompt se video banegi (text-to-video). Wan model ke liye image lazmi hai.</p>
+        <label for="vsDuration">Duration — <span id="vsDurationVal">3 second</span> (chhoti clip = kam GPU quota)</label>
+        <input type="range" id="vsDuration" min="1" max="10" step="1" value="3" style="width:100%" oninput="vsUpdateDurationLabel()">
+        <label>Model</label>
+        <div class="row">
+          <label style="display:flex;gap:6px;align-items:center;font-weight:400;margin:0"><input type="radio" name="vsModel" value="ltx" checked onchange="vsOnModelChange()"> <b>LTX-2.3</b> <span class="muted">— audio ke saath, 10s tak</span></label>
+          <label style="display:flex;gap:6px;align-items:center;font-weight:400;margin:0"><input type="radio" name="vsModel" value="wan" onchange="vsOnModelChange()"> <b>Wan 2.1 Fast</b> <span class="muted">— silent (music nahi), 3s tak, image lazmi</span></label>
+        </div>
+        <label style="margin-top:14px;font-weight:400"><input type="checkbox" id="vsVertical" checked> 9:16 vertical video (Reels / Shorts ke liye)</label>
+        <div class="row" style="margin-top:14px">
+          <button class="btn" id="vsGenBtn" onclick="vsGenerate()">▶ Generate video</button>
+        </div>
+        <div id="vsStatus" class="statusline muted">Generate dabao — video banne mein 1–5 minute lag sakte hain (queue + GPU).</div>
+        <div id="vsResult" style="display:none;margin-top:12px">
+          <video id="vsVideo" controls playsinline style="width:100%;max-width:420px;border-radius:11px;background:#000"></video>
+          <div class="row" style="margin-top:10px">
+            <a class="btn success" id="vsDownload" href="#" download="zen-ai-video.mp4">⬇ Download MP4</a>
+          </div>
+          <p class="muted" style="margin-top:10px">Audio mute karna hai — editing mein <b>ffmpeg-webCLI</b> (tejaswigowda.com/ffmpeg-webCLI) se music hatao, natural sounds + logo + <b>"Follow for Next Episode"</b> lagao, phir Page pe post karo.</p>
+        </div>
+      </div>
+    </section>
+
   </main>
 
   <!-- Mobile bottom nav -->
@@ -510,7 +566,8 @@ const ICONS = {
   trend:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>',
   chart:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="4" y1="20" x2="20" y2="20"/><line x1="7" y1="20" x2="7" y2="12"/><line x1="12" y1="20" x2="12" y2="6"/><line x1="17" y1="20" x2="17" y2="9"/></svg>',
   history:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><polyline points="3 4 3 9 8 9"/><path d="M12 7v5l3 2"/></svg>',
-  sliders:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><circle cx="9" cy="7" r="2.2"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="15" cy="17" r="2.2"/></svg>'
+  sliders:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><circle cx="9" cy="7" r="2.2"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="15" cy="17" r="2.2"/></svg>',
+  video:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><polygon points="10 9 15 12 10 15 10 9"/></svg>'
 };
 const PAGES = [
   { id:'overview', label:'Overview', sub:'Your Page at a glance', icon:'grid' },
@@ -522,7 +579,8 @@ const PAGES = [
   { id:'trends', label:'Trends & Ideas', sub:'What to post next', icon:'trend' },
   { id:'analytics', label:'Analytics', sub:'Reach, engagement & videos', icon:'chart' },
   { id:'activity', label:'Activity History', sub:'Everything the agent did', icon:'history' },
-  { id:'settings', label:'Settings', sub:'Connection, AI & automation', icon:'sliders' }
+  { id:'settings', label:'Settings', sub:'Connection, AI & automation', icon:'sliders' },
+  { id:'video', label:'Video Studio', sub:'Open-source video — inside this app', icon:'video' }
 ];
 const PAGE_LOADERS = {
   overview: () => loadOverview(false),
@@ -534,7 +592,8 @@ const PAGE_LOADERS = {
   trends: () => {},
   analytics: () => loadAnalytics(false),
   activity: () => loadAudit(false),
-  settings: () => loadSettingsPage()
+  settings: () => loadSettingsPage(),
+  video: () => { refreshVsTokenState(); }
 };
 
 function esc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
@@ -1524,6 +1583,226 @@ function renderSettingsSys() {
     '<dt>Activity log</dt><dd>' + (c.auditEntries != null ? c.auditEntries : '—') + ' entries</dd>' +
     '<dt>Server time</dt><dd>' + esc(h.time ? fmtTime(h.time) : '—') + '</dd></dl>' +
     '<p class="muted">Drafts, the audit log and the auto queue live in the server\'s memory — they reset when the server redeploys. Published posts always live on Facebook itself.</p>';
+}
+
+/* ================= Video Studio ================= */
+/* Open-source video generation inside this app.
+   Browser-side @gradio/client -> public Hugging Face Space (LTX-2.3 / Wan 2.1 Fast).
+   The call MUST come from the browser: a Vercel serverless function times out at
+   60s, while a generation takes 60-360s of GPU time + queue wait.
+   No token/key is ever hardcoded — the HF token lives in localStorage (like the
+   admin password). Without a token, Generate still works anonymously (2 min/day,
+   low priority). */
+const VS_GRADIO_CDN = 'https://cdn.jsdelivr.net/npm/@gradio/client@2.8.0/dist/index.js';
+let vsImageBlob = null;
+let vsVideoObjectUrl = null;
+let vsGenerating = false;
+
+function vsGetToken() {
+  try { return localStorage.getItem('fb_hf_token') || ''; } catch (e) { return ''; }
+}
+function refreshVsTokenState() {
+  const el = document.getElementById('vsTokenState');
+  if (!el) return;
+  const has = !!vsGetToken();
+  el.textContent = has ? 'Token: saved ✓' : 'Token: not set';
+  el.className = 'badge ' + (has ? 'green' : 'gray');
+}
+function saveHfToken() {
+  const input = document.getElementById('vsToken');
+  const v = input ? input.value.trim() : '';
+  if (!v) { setMsg('Pehle token paste karo (hf_ se shuru hota hai).'); return; }
+  if (!/^hf_/.test(v)) { setMsg('Ye token sahi nahi lag raha — HF token "hf_" se shuru hota hai.'); return; }
+  try { localStorage.setItem('fb_hf_token', v); } catch (e) { setMsg('Token save nahi hua — browser storage band hai.'); return; }
+  input.value = '';
+  refreshVsTokenState();
+  setMsg('HF token save ho gaya — ab poora 5 min/day quota milega.', true);
+}
+function clearHfToken() {
+  try { localStorage.removeItem('fb_hf_token'); } catch (e) {}
+  refreshVsTokenState();
+  setMsg('HF token hata diya — ab anonymous mode (2 min/day, low priority).', true);
+}
+function vsSelectedModel() {
+  const r = document.querySelector('input[name="vsModel"]:checked');
+  return r ? r.value : 'ltx';
+}
+function vsUpdateDurationLabel() {
+  const s = document.getElementById('vsDuration');
+  const lab = document.getElementById('vsDurationVal');
+  if (s && lab) lab.textContent = s.value + ' second';
+}
+function vsOnModelChange() {
+  const s = document.getElementById('vsDuration');
+  const model = vsSelectedModel();
+  if (!s) return;
+  if (model === 'wan') { s.max = '3'; if (parseInt(s.value, 10) > 3) s.value = '3'; }
+  else { s.max = '10'; }
+  vsUpdateDurationLabel();
+}
+function vsOnImageChange(input) {
+  const file = input.files && input.files[0];
+  const prev = document.getElementById('vsImgPreview');
+  if (!file) { vsImageBlob = null; if (prev) { prev.style.display = 'none'; prev.removeAttribute('src'); } return; }
+  if (file.size > 8 * 1024 * 1024) { setMsg('Image 8 MB se bari hai — chhoti image chuno.'); input.value = ''; vsImageBlob = null; return; }
+  vsImageBlob = file;
+  const reader = new FileReader();
+  reader.onload = () => { if (prev) { prev.src = reader.result; prev.style.display = ''; } };
+  reader.readAsDataURL(file);
+}
+function vsClearImage() {
+  vsImageBlob = null;
+  const input = document.getElementById('vsImage');
+  if (input) input.value = '';
+  const prev = document.getElementById('vsImgPreview');
+  if (prev) { prev.style.display = 'none'; prev.removeAttribute('src'); }
+}
+function vsSetStatus(text, isErr) {
+  const el = document.getElementById('vsStatus');
+  if (!el) return;
+  el.textContent = text;
+  el.className = 'statusline ' + (isErr ? 'err' : 'muted');
+}
+function vsFriendlyError(e) {
+  const raw = (e && (e.message || e.toString())) || '';
+  if (/quota/i.test(raw)) return 'HF GPU quota khatam ho gaya hai (5 min/day) — kal phir try karo, ya Google Flow se top-up karo.';
+  if (/invalid|unauthorized|401|authentication/i.test(raw)) return 'HF token galat hai — token dobara check karo ya naya token banao.';
+  if (/busy|queue|timeout|timed out/i.test(raw)) return 'Space busy hai ya queue lambi hai — thodi der baad dobara try karo.';
+  if (/network|fetch|Failed to fetch|Load failed/i.test(raw)) return 'Internet ya Hugging Face se rabta nahi ho raha — internet check karo aur dobara try karo.';
+  if (/dimension|width|height|resolution|aspect/i.test(raw)) return 'Size ka masla hai — 9:16 try nahi hua, landscape se dobara try karo.';
+  return raw ? ('Error: ' + raw.slice(0, 300)) : 'Kuch ghalat ho gaya — dobara try karo.';
+}
+async function vsGenerate() {
+  if (vsGenerating) return;
+  const prompt = document.getElementById('vsPrompt').value.trim();
+  if (!prompt) { vsSetStatus('Pehle prompt likho — kya dikhana hai?', true); return; }
+  const model = vsSelectedModel();
+  if (model === 'wan' && !vsImageBlob) { vsSetStatus('Wan model ke liye reference image lazmi hai — upar image chuno.', true); return; }
+  const durRaw = parseInt(document.getElementById('vsDuration').value, 10) || 3;
+  const duration = model === 'wan' ? Math.min(durRaw, 3) : durRaw;
+  const vertical = document.getElementById('vsVertical').checked;
+  const token = vsGetToken();
+  const btn = document.getElementById('vsGenBtn');
+  const resultBox = document.getElementById('vsResult');
+  if (resultBox) resultBox.style.display = 'none';
+  vsGenerating = true;
+  if (btn) btn.disabled = true;
+  // Live staged status — never a dead "...": the status keeps updating while
+  // the generation waits in the queue (free GPU can take minutes).
+  const stages = [
+    'Queue mein hai — HF GPU ka wait ho raha hai…',
+    'Abhi bhi queue mein hai — free GPU par kabhi 2–4 minute lagte hain…',
+    'Video ban raha hai — GPU kaam kar raha hai, thoda aur wait karo…',
+    'Zyada time lag raha hai — Space busy ho sakta hai, wait karo ya dobara try karo…'
+  ];
+  let stageIdx = 0;
+  const stageTimer = setInterval(() => {
+    if (stageIdx < stages.length) { vsSetStatus(stages[stageIdx]); stageIdx++; }
+  }, 45000);
+  let done = false;
+  const finish = () => { done = true; clearInterval(stageTimer); vsGenerating = false; if (btn) btn.disabled = false; };
+  try {
+    vsSetStatus(token ? 'Hugging Face se connect ho raha hai…' : 'Hugging Face se connect ho raha hai… (token nahi hai — anonymous: 2 min/day, low priority)');
+    let gradio;
+    try {
+      gradio = await import(VS_GRADIO_CDN);
+    } catch (e) {
+      throw new Error('Video library load nahi hui — internet check karo aur dobara try karo.');
+    }
+    const connectOpts = token ? { hf_token: token } : {};
+    const space = model === 'wan' ? 'multimodalart/wan2-1-fast' : 'Lightricks/LTX-2-3';
+    const spaceOrigin = model === 'wan' ? 'https://multimodalart-wan2-1-fast.hf.space' : 'https://lightricks-ltx-2-3.hf.space';
+    const client = await gradio.Client.connect(space, connectOpts);
+    vsSetStatus('Video ban raha hai — GPU par render ho raha hai…');
+    const genPromise = (async () => {
+      if (model === 'wan') {
+        // Wan 2.1 Fast (verified API): image-to-video only, max ~3.4s, silent video.
+        return client.predict('/generate_video', {
+          input_image: vsImageBlob,
+          prompt: prompt,
+          height: vertical ? 896 : 512,
+          width: vertical ? 512 : 896,
+          negative_prompt: 'Bright tones, overexposed, static, blurred details, subtitles, watermark, text, signature',
+          duration_seconds: duration,
+          guidance_scale: 1.0,
+          steps: 4,
+          seed: 42,
+          randomize_seed: true
+        });
+      }
+      // LTX-2.3 (verified API): text-to-video or image-to-video, max 10s per clip.
+      // Try 9:16 first; if the Space rejects the size, fall back to landscape.
+      const dims = vertical ? { height: 1024, width: 576 } : { height: 1024, width: 1536 };
+      try {
+        return await client.predict('/generate_video', {
+          input_image: vsImageBlob || null,
+          prompt: prompt,
+          duration: duration,
+          enhance_prompt: false,
+          seed: 10,
+          randomize_seed: true,
+          height: dims.height,
+          width: dims.width
+        });
+      } catch (e) {
+        if (vertical && /dimension|width|height|resolution|size|aspect/i.test((e && e.message) || '')) {
+          vsSetStatus('9:16 size reject ho gaya — landscape mein dobara try kar raha hun…');
+          return client.predict('/generate_video', {
+            input_image: vsImageBlob || null,
+            prompt: prompt,
+            duration: duration,
+            enhance_prompt: false,
+            seed: 10,
+            randomize_seed: true,
+            height: 1024,
+            width: 1536
+          });
+        }
+        throw e;
+      }
+    })();
+    // Safety: 12-minute watchdog so a stalled queue never hangs silently.
+    const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('12 minute ho gaye — Space shayad busy hai, dobara try karo.')), 12 * 60 * 1000));
+    const result = await Promise.race([genPromise, timeoutPromise]);
+    if (done) return; // watchdog already fired
+    const data = result && result.data ? result.data : [];
+    let videoFile = null;
+    if (model === 'wan') {
+      videoFile = data[0] && data[0].video ? data[0].video : data[0];
+    } else {
+      videoFile = data[0];
+    }
+    let videoUrl = videoFile && (videoFile.url || (typeof videoFile === 'string' ? videoFile : null));
+    if (!videoUrl) throw new Error('Video ka link nahi mila — dobara try karo.');
+    if (videoUrl.charAt(0) === '/') videoUrl = spaceOrigin + videoUrl;
+    vsSetStatus('Video tayyar hai — download ho raha hai…');
+    // Download the MP4 now (HF temp links expire) so preview + download keep working.
+    let blobUrl = videoUrl;
+    try {
+      const resp = await fetch(videoUrl);
+      if (!resp.ok) throw new Error('download failed');
+      const blob = await resp.blob();
+      if (vsVideoObjectUrl) { try { URL.revokeObjectURL(vsVideoObjectUrl); } catch (e) {} }
+      vsVideoObjectUrl = URL.createObjectURL(blob);
+      blobUrl = vsVideoObjectUrl;
+    } catch (e) {
+      blobUrl = videoUrl; // fall back to the direct HF link
+    }
+    const videoEl = document.getElementById('vsVideo');
+    if (videoEl) { videoEl.src = blobUrl; videoEl.load(); }
+    const dl = document.getElementById('vsDownload');
+    if (dl) { dl.href = blobUrl; dl.setAttribute('download', 'zen-ai-video.mp4'); }
+    if (resultBox) resultBox.style.display = '';
+    finish();
+    vsSetStatus('Tayyar hai! Video neeche dekho aur Download MP4 dabao. Phir editing karke Page pe post karo.', false);
+    setMsg('Video tayyar hai.', true);
+  } catch (e) {
+    if (done) return;
+    finish();
+    const msg = vsFriendlyError(e);
+    vsSetStatus(msg, true);
+    setMsg(msg);
+  }
 }
 
 /* ================= Init ================= */
