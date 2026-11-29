@@ -37,6 +37,11 @@ const config = {
 
   // Dashboard admin token — set in Vercel env only.
   adminToken: env("ADMIN_TOKEN"),
+
+  // Meta webhook verify token — the secret Meta uses to verify the
+  // /webhook callback URL (Webhooks product). Set in Vercel env only;
+  // the SAME value is pasted into the Meta app dashboard.
+  webhookVerifyToken: env("WEBHOOK_VERIFY_TOKEN"),
 };
 
 config.isConfigured = {
@@ -45,6 +50,7 @@ config.isConfigured = {
   pageId: () => Boolean(config.pageId),
   gemini: () => Boolean(config.geminiApiKey),
   admin: () => Boolean(config.adminToken),
+  webhook: () => Boolean(config.webhookVerifyToken),
 };
 
 // Insight metric names live in config, not code — Meta retired old reach

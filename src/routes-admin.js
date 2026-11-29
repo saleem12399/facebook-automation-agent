@@ -35,8 +35,9 @@ const express = require("express");
 const config = require("./config");
 const store = require("./store");
 const graph = require("./graph");
-const { generateCaption, generateTopics, generateTitleDescription, generateCommentReply } = require("./gemini");
+const { generateCaption, generateTopics, generateTitleDescription, generateCommentReply, generateChatAction } = require("./gemini");
 const { getWebTrends } = require("./trends");
+const { listUnanswered, replyToComment, scanAndReply } = require("./commentReply");
 
 // Compose the published text of a text/photo post from its title and
 // description. Facebook text/photo posts have no separate title field, so
@@ -484,17 +485,17 @@ router.delete("/auto/queue/:id", (req, res) => {
   res.json({ ok: true, removed: req.params.id });
 });
 
-// Generate queue items from Topics: Gemini writes a TITLE + DESCRIPTION
-// per topic (the agent publishes WITH them), composed into the caption for
-// text/photo posts; video posts keep the native title + description.
-router.post("/auto/generate", async (req, res) => {
-  const count = Math.min(parseInt(req.body?.count || "3", 10) || 3, 5);
+// Generate + queue auto-posts from Topics (Gemini titles + descriptions).
+// Shared by POST /api/auto/generate and the dashboard chat ("queue karo").
+// Returns {ok, items} or {ok:false, error, detail}.
+async function generateAutoItems(count) {
+  const n = Math.min(parseInt(count || "3", 10) || 3, 5);
   const sig = await collectPageSignals();
-  if (!sig.ok) return res.status(503).json({ ok: false, error: sig.error.code, detail: sig.error.message });
+  if (!sig.ok) return { ok: false, error: sig.error.code, detail: sig.error.message };
   const g = await generateTopics({ topPosts: sig.posts.slice(0, 5), comments: sig.comments });
-  if (!g.ok) return res.status(503).json({ ok: false, error: g.reason });
+  if (!g.ok) return { ok: false, error: g.reason };
   const items = [];
-  for (const topic of g.topics.slice(0, count)) {
+  for (const topic of g.topics.slice(0, n)) {
     const td = await generateTitleDescription(`Write a Facebook post about: ${topic}.`);
     const title = td.ok ? td.title : topic;
     const description = td.ok ? td.description : topic;
@@ -502,18 +503,29 @@ router.post("/auto/generate", async (req, res) => {
     items.push(store.addAutoItem({ topic, brief: topic, title, description, caption, source: "gemini" }));
   }
   store.addAudit({ action: "auto_generated", detail: `${items.length} title+description posts queued from Topics.`, result: "queued" });
-  res.json({ ok: true, items });
+  return { ok: true, items };
+}
+
+// Generate queue items from Topics: Gemini writes a TITLE + DESCRIPTION
+// per topic (the agent publishes WITH them), composed into the caption for
+// text/photo posts; video posts keep the native title + description.
+router.post("/auto/generate", async (req, res) => {
+  const r = await generateAutoItems(req.body?.count);
+  if (!r.ok) return res.status(503).json({ ok: false, error: r.error, detail: r.detail });
+  res.json({ ok: true, items: r.items });
 });
 
 // Run one auto-post cycle: publish the next queued item, no approval.
+// Shared by POST /api/auto/run and the dashboard chat ("run karo").
 // Guards: agent off, mode not auto, kill switch on, empty queue — all fail
-// WITHOUT posting anything.
-router.post("/auto/run", async (req, res) => {
-  if (!store.settings.agentEnabled) return res.status(503).json({ ok: false, error: "agent_disabled" });
-  if (store.settings.mode !== "auto") return res.status(400).json({ ok: false, error: "mode_approval", detail: "Mode is approval-first — switch to auto to run the auto engine." });
-  if (store.settings.autoPaused) return res.status(503).json({ ok: false, error: "auto_paused", detail: "Auto-posting is paused (kill switch). Resume it from the dashboard." });
+// WITHOUT posting anything. Returns {ok, item} or
+// {ok:false, error, detail, rateLimited, item}.
+async function runNextAutoItem() {
+  if (!store.settings.agentEnabled) return { ok: false, error: "agent_disabled" };
+  if (store.settings.mode !== "auto") return { ok: false, error: "mode_approval", detail: "Mode is approval-first — switch to auto to run the auto engine." };
+  if (store.settings.autoPaused) return { ok: false, error: "auto_paused", detail: "Auto-posting is paused (kill switch). Resume it from the dashboard." };
   const item = store.nextQueuedAutoItem();
-  if (!item) return res.status(400).json({ ok: false, error: "queue_empty", detail: "Auto queue is empty — generate topics first." });
+  if (!item) return { ok: false, error: "queue_empty", detail: "Auto queue is empty — generate topics first." };
   // Topic-only items arrive with an empty caption (the queue route only
   // composes from title + description). Generate them here — the agent
   // writes the post itself — and NEVER publish an empty message.
@@ -533,7 +545,7 @@ router.post("/auto/run", async (req, res) => {
   if (item.kind !== "video" && !caption.trim()) {
     store.setAutoItemStatus(item.id, "failed", { error: "empty_caption: Gemini did not return a title/description for this topic — nothing was published." });
     store.addAudit({ action: "auto_post_failed", detail: "Empty caption — Gemini returned nothing for this topic.", result: "failed (empty_caption)" });
-    return res.status(503).json({ ok: false, error: "empty_caption", detail: "Gemini did not return a title/description for this topic, so nothing was published. Try again or queue a post with its own text.", item: store.getAutoItem(item.id) });
+    return { ok: false, error: "empty_caption", detail: "Gemini did not return a title/description for this topic, so nothing was published. Try again or queue a post with its own text.", item: store.getAutoItem(item.id) };
   }
   let r;
   // Titles + descriptions: video posts use the native title/description
@@ -545,18 +557,31 @@ router.post("/auto/run", async (req, res) => {
     // Token not wired yet: keep the item QUEUED so it can post after the
     // parent sets PAGE_ACCESS_TOKEN — do not burn the queue item.
     if (r.error.code === "page_token_missing" || r.error.code === "page_not_configured") {
-      return res.status(503).json({ ok: false, error: r.error.code, detail: r.error.message + " Set it in Vercel env vars, redeploy, then run again — this item is still queued.", item });
+      return { ok: false, error: r.error.code, detail: r.error.message + " Set it in Vercel env vars, redeploy, then run again — this item is still queued.", item };
     }
     store.setAutoItemStatus(item.id, "failed", { error: `${r.error.code}: ${r.error.message}` });
     store.addAudit({ action: "auto_post_failed", detail: r.error.message, result: `failed (${r.error.code})` });
-    return res.status(503).json({ ok: false, error: r.error.code, detail: r.error.message, rateLimited: r.rateLimited || false, item: store.getAutoItem(item.id) });
+    return { ok: false, error: r.error.code, detail: r.error.message, rateLimited: r.rateLimited || false, item: store.getAutoItem(item.id) };
   }
   const postId = r.data.id || null;
   const permalink = postId ? `https://www.facebook.com/${postId}` : "";
   store.setAutoItemStatus(item.id, "posted", { postId, permalinkUrl: permalink });
   store.recordAgentPost({ postId, draftId: null, permalinkUrl: permalink });
   store.addAudit({ action: "auto_posted", postId, detail: `Auto-posted (${item.kind}): ${caption.slice(0, 80)}`, result: "posted" });
-  res.json({ ok: true, item: store.getAutoItem(item.id) });
+  return { ok: true, item: store.getAutoItem(item.id) };
+}
+
+router.post("/auto/run", async (req, res) => {
+  const r = await runNextAutoItem();
+  if (!r.ok) {
+    const status = r.error === "mode_approval" || r.error === "queue_empty" ? 400 : 503;
+    const body = { ok: false, error: r.error };
+    if (r.detail) body.detail = r.detail;
+    if (r.rateLimited) body.rateLimited = true;
+    if (r.item) body.item = r.item;
+    return res.status(status).json(body);
+  }
+  res.json({ ok: true, item: r.item });
 });
 
 // --- Phase 5: Edit + Delete + comments ---
@@ -621,21 +646,10 @@ router.post("/comments/:id/reply", async (req, res) => {
 // the top 5 posts, 10 comments each, to stay inside the rate budget.
 router.post("/comments/scan", async (req, res) => {
   const dryRun = (req.body && req.body.dryRun) === true || req.query.dryRun === "true";
-  const posts = await graph.listPosts(5);
-  if (!posts.ok) return res.status(503).json({ ok: false, error: posts.error.code, detail: posts.error.message });
-  const unanswered = [];
-  for (const p of posts.posts || []) {
-    const c = await graph.listComments(p.id, 10);
-    if (!c.ok) continue;
-    for (const cm of c.comments || []) {
-      if (store.hasCommentReply(cm.id)) continue;
-      if ((cm.comment_count || 0) > 0) continue; // someone already replied
-      unanswered.push({ ...cm, postId: p.id });
-    }
-  }
+  const l = await listUnanswered();
+  if (!l.ok) return res.status(503).json({ ok: false, error: l.error.code, detail: l.error.message });
+  const unanswered = l.unanswered;
   const auto = store.settings.agentEnabled && store.settings.mode === "auto" && !store.settings.autoPaused && !dryRun;
-  const replied = [];
-  const skipped = [];
   if (!auto) {
     return res.json({
       ok: true,
@@ -647,22 +661,9 @@ router.post("/comments/scan", async (req, res) => {
       note: "Approval mode / dry run: unanswered comments listed only — nothing was replied to. Switch to auto mode (or use Reply on a comment) to answer them.",
     });
   }
-  for (const cm of unanswered) {
-    const g = await generateCommentReply(cm.message || "");
-    if (!g.ok) {
-      skipped.push({ commentId: cm.id, reason: g.reason });
-      continue;
-    }
-    const r = await graph.replyComment(cm.id, g.text);
-    if (!r.ok) {
-      skipped.push({ commentId: cm.id, reason: `${r.error.code}: ${r.error.message}` });
-      continue;
-    }
-    store.markCommentReplied(cm.id, r.data.id || null, g.text);
-    store.addAudit({ action: "comment_auto_replied", postId: cm.postId, detail: `Auto-replied to comment "${(cm.message || "").slice(0, 80)}" with: "${g.text.slice(0, 80)}"`, result: "replied" });
-    replied.push({ commentId: cm.id, postId: cm.postId, comment: cm.message || "", reply: g.text, replyId: r.data.id || null });
-  }
-  res.json({ ok: true, mode: "auto", autoReply: true, scanned: unanswered.length, replied, skipped, note: replied.length ? `${replied.length} comment(s) auto-replied (each is in the audit log with the comment it answered).` : "No unanswered comments found." });
+  const s = await scanAndReply(unanswered);
+  if (!s.ok) return res.status(503).json({ ok: false, error: s.error.code, detail: s.error.message });
+  res.json({ ok: true, mode: "auto", autoReply: true, scanned: s.unanswered.length, replied: s.replied, skipped: s.skipped, note: s.replied.length ? `${s.replied.length} comment(s) auto-replied (each is in the audit log with the comment it answered).` : "No unanswered comments found." });
 });
 
 router.post("/comments/:id/hide", async (req, res) => {
@@ -804,6 +805,217 @@ router.post("/settings", (req, res) => {
   if (body.mode === "auto" || body.mode === "approval") store.settings.mode = body.mode;
   if (typeof body.autoPaused === "boolean") store.settings.autoPaused = body.autoPaused;
   res.json({ ok: true, settings: { ...store.settings }, mode: store.settings.mode, autoPaused: store.settings.autoPaused });
+});
+
+// --- Dashboard chat (owner instruction box, like Muse) ---
+// The owner types an instruction in Roman Urdu/English; Gemini routes it
+// to ONE action; the server executes it and answers in simple Roman Urdu.
+// Delete is the only destructive action — it always asks first and waits
+// for a "haan" on the NEXT message (pendingChatAction in the store).
+// (Added 29 Nov 2026 — Saleem: "dashboard mein chat box bhi bana do".)
+
+async function findPostByMatch(match) {
+  const needle = String(match || "").trim().toLowerCase();
+  if (!needle) return null;
+  const r = await graph.listPosts(10);
+  if (!r.ok) return null;
+  return (r.posts || []).find((p) => (p.message || "").toLowerCase().includes(needle)) || null;
+}
+
+function autoReplyGate() {
+  if (!store.settings.agentEnabled) return { ok: false, reply: "Agent band hai — pehle usko on karo." };
+  if (store.settings.mode !== "auto") return { ok: false, reply: "Mode approval-first hai — auto-reply ke liye full-auto on karo." };
+  if (store.settings.autoPaused) return { ok: false, reply: "Auto-posting pause hai — pehle 'resume karo' likho, phir scan karunga." };
+  return { ok: true };
+}
+
+// Publish a Gemini-written post right now, or schedule it. Mirrors the
+// approve route's publish block (kept separate so the verified route is
+// untouched). Returns {ok, postId, permalink, title, detail}.
+async function publishChatPost(topic, scheduleAt) {
+  const td = await generateTitleDescription(`Write a Facebook post about: ${topic}.`);
+  const title = td.ok ? td.title : topic;
+  const description = td.ok ? td.description : topic;
+  const message = composePostText(title, description);
+  const draft = store.addDraft({ message, title, description, scheduledTime: scheduleAt || null, source: "chat", brief: topic });
+  const r = scheduleAt
+    ? await graph.publishText(message, scheduleAt)
+    : await graph.publishText(message);
+  if (!r.ok) {
+    if (r.error.code === "page_token_missing" || r.error.code === "page_not_configured") {
+      return { ok: false, detail: `${r.error.message} Page token set karo, phir dobara likho — draft save hai.` };
+    }
+    store.setDraftStatus(draft.id, "failed", { error: `${r.error.code}: ${r.error.message}` });
+    store.addAudit({ action: scheduleAt ? "schedule_failed" : "publish_failed", draftId: draft.id, detail: r.error.message, result: `failed (${r.error.code})` });
+    return { ok: false, detail: r.error.message };
+  }
+  const postId = r.data.id || null;
+  const permalink = postId ? `https://www.facebook.com/${postId}` : "";
+  if (scheduleAt) {
+    store.setDraftStatus(draft.id, "scheduled", { postId, permalinkUrl: permalink });
+    store.addAudit({ action: "scheduled", draftId: draft.id, postId, detail: `Scheduled for ${scheduleAt} (via chat)`, result: "scheduled" });
+  } else {
+    store.setDraftStatus(draft.id, "published", { postId, permalinkUrl: permalink });
+    store.recordAgentPost({ postId, draftId: draft.id, permalinkUrl: permalink });
+    store.addAudit({ action: "published", draftId: draft.id, postId, detail: "Text post published (via chat)", result: "published" });
+  }
+  return { ok: true, postId, permalink, title };
+}
+
+async function executeChatAction(action, params) {
+  const p = params || {};
+  switch (action) {
+    case "post_now": {
+      if (!String(p.topic || "").trim()) return { reply: "Kis topic par post karun? Topic likho — jaise 'Sabr par post karo'." };
+      const r = await publishChatPost(p.topic, null);
+      if (!r.ok) return { reply: `Post nahi hui: ${r.detail}` };
+      return { reply: `Post live ho gayi: "${r.title}"\n${r.permalink}`, result: { postId: r.postId, permalink: r.permalink } };
+    }
+    case "draft_post": {
+      if (!String(p.topic || "").trim()) return { reply: "Kis topic par draft likhun? Topic likho." };
+      const td = await generateTitleDescription(`Write a Facebook post about: ${p.topic}.`);
+      const title = td.ok ? td.title : p.topic;
+      const description = td.ok ? td.description : p.topic;
+      const message = composePostText(title, description);
+      const draft = store.addDraft({ message, title, description, source: "chat", brief: p.topic });
+      store.addAudit({ action: "draft_created", draftId: draft.id, detail: "Text draft (via chat)", result: "pending" });
+      return { reply: `Draft save ho gaya:\n"${title}"\n${description}\nDashboard se approve kar do, ya mujhe "publish karo" likho.`, result: { draftId: draft.id } };
+    }
+    case "schedule_post": {
+      if (!String(p.topic || "").trim()) return { reply: "Kis topic par post schedule karun? Topic aur time dono likho." };
+      if (!p.when_iso) return { reply: "Time nahi diya — kab schedule karun? Jaise 'kal subah 9 baje'." };
+      const sched = validateScheduleTime(p.when_iso);
+      if (!sched.ok) return { reply: sched.detail };
+      const r = await publishChatPost(p.topic, sched.value);
+      if (!r.ok) return { reply: `Schedule nahi hui: ${r.detail}` };
+      const when = new Date(sched.value).toLocaleString("en-PK", { timeZone: "Asia/Karachi" });
+      return { reply: `Post schedule ho gayi: "${r.title}" — ${when} (PKT) par khud live ho jayegi.`, result: { postId: r.postId, permalink: r.permalink, scheduledTime: sched.value } };
+    }
+    case "scan_comments": {
+      const gate = autoReplyGate();
+      if (!gate.ok) return { reply: gate.reply };
+      const s = await scanAndReply();
+      if (!s.ok) return { reply: `Comments check nahi ho sake: ${s.error.message || s.error.code}` };
+      if (!s.replied.length) return { reply: s.unanswered.length ? `${s.unanswered.length} comment mile lekin jawab nahi de saka.` : "Koi naya comment nahi mila — sab ka jawab ho chuka hai." };
+      const lines = s.replied.map((x) => `• "${(x.comment || "").slice(0, 60)}" → "${(x.reply || "").slice(0, 60)}"`).join("\n");
+      return { reply: `${s.replied.length} comment ka jawab de diya:\n${lines}`, result: { replied: s.replied.length } };
+    }
+    case "show_status": {
+      const page = await graph.checkToken();
+      const posts = await graph.listPosts(10);
+      const ins = posts.ok ? await graph.getInsights((posts.posts || []).slice(0, 10).map((x) => x.id)) : null;
+      const un = await listUnanswered();
+      const totals = ins && ins.ok ? ins.totals : null;
+      const views = totals ? totals.post_media_view : 0;
+      const likes = totals ? totals.post_reactions_by_type_total : 0;
+      return { reply: `Page: ${page.ok ? page.page.name : "Entertaiment Hub"} — ${page.ok ? page.page.fan_count : "?"} followers.\nLatest 10 posts: views ${views}, likes ${likes}, jawab ke muntazir comments: ${un.ok ? un.unanswered.length : "?"}.\nMode: ${store.settings.mode === "auto" ? "FULL-AUTO" : "approval-first"}, paused: ${store.settings.autoPaused ? "haan" : "nahi"}.` };
+    }
+    case "show_trends": {
+      const sig = await collectPageSignals();
+      if (!sig.ok) return { reply: `Trends nahi mil sake: ${sig.error.message || sig.error.code}` };
+      const pageTopics = sig.posts.slice(0, 3).map(topicFromPost).filter(Boolean).map((t) => t.topic || t);
+      const web = await getWebTrends(config.pageNiche || "entertainment");
+      const webList = ((web && web.ok ? web.items : []) || []).slice(0, 3).map((t) => (typeof t === "string" ? t : t.title || t.topic || "")).filter(Boolean);
+      const a = pageTopics.length ? `Tumhare Page se:\n${pageTopics.map((t, i) => `${i + 1}. ${t}`).join("\n")}` : "Tumhare Page se koi topic nahi mila.";
+      const b = webList.length ? `\nWeb se:\n${webList.map((t, i) => `${i + 1}. ${t}`).join("\n")}` : "";
+      return { reply: `${a}${b}` };
+    }
+    case "suggest_topics": {
+      const sig = await collectPageSignals();
+      if (!sig.ok) return { reply: `Topics nahi mil sake: ${sig.error.message || sig.error.code}` };
+      const g = await generateTopics({ topPosts: sig.posts.slice(0, 5), comments: sig.comments });
+      if (!g.ok) return { reply: `Topics nahi ban sake: ${g.reason}` };
+      return { reply: `Naye post topics:\n${g.topics.map((t, i) => `${i + 1}. ${t}`).join("\n")}` };
+    }
+    case "queue_auto": {
+      const r = await generateAutoItems(p.count || 3);
+      if (!r.ok) return { reply: `Queue nahi ban saki: ${r.detail || r.error}` };
+      const titles = r.items.map((it) => `• ${it.title || it.topic}`).join("\n");
+      return { reply: `${r.items.length} posts queue ho gayi:\n${titles}\n"Run karo" likho to pehli post abhi live ho jayegi.`, result: { queued: r.items.length } };
+    }
+    case "run_auto": {
+      const r = await runNextAutoItem();
+      if (!r.ok) return { reply: `Auto-post nahi hui: ${r.detail || r.error}` };
+      const it = r.item || {};
+      return { reply: `Auto-post live ho gayi: "${it.title || it.topic}"\n${it.permalinkUrl || ""}`, result: { postId: it.postId, permalink: it.permalinkUrl } };
+    }
+    case "pause": {
+      store.settings.autoPaused = true;
+      store.addAudit({ action: "auto_paused", detail: "Paused from chat.", result: "paused" });
+      return { reply: "Auto-posting ruk gayi (pause). 'Resume karo' likho to phir shuru ho jayegi." };
+    }
+    case "resume": {
+      store.settings.autoPaused = false;
+      store.addAudit({ action: "auto_resumed", detail: "Resumed from chat.", result: "resumed" });
+      return { reply: "Auto-posting phir shuru ho gayi." };
+    }
+    case "edit_post": {
+      const post = await findPostByMatch(p.match || "");
+      if (!post) return { reply: `Woh post nahi mili — "${p.match || ""}" wali koi post nazar nahi aa rahi.` };
+      if (!String(p.title || "").trim() && !String(p.description || "").trim()) return { reply: "Kya likhna hai? Naya title aur description likho." };
+      const message = composePostText(p.title, p.description);
+      const r = await graph.editPost(post.id, message);
+      if (!r.ok) return { reply: `Edit nahi hui: ${r.error.message}` };
+      store.addAudit({ action: "edited", postId: post.id, detail: "Post updated (via chat).", result: "edited" });
+      return { reply: `Post update ho gayi: "${(p.title || "").slice(0, 80)}"`, result: { postId: post.id } };
+    }
+    default:
+      return { reply: "Samajh nahi aaya — dobara likho. Jaise: 'Sabr par post karo', 'comments check karo', 'trending dikhao'." };
+  }
+}
+
+router.post("/chat", async (req, res) => {
+  const message = String((req.body && req.body.message) || "").trim();
+  if (!message) return res.status(400).json({ ok: false, error: "empty_message" });
+  // Pending confirmation? ("haan" executes, "nahi" cancels.)
+  const pending = store.getPendingChatAction();
+  const yes = /^(haan|han|yes|ji|ok|kar do|kardo|theek hai|confirm|delete karo|kar dein|kr do)\b/i.test(message);
+  const no = /^(nahi|nahin|no|ruko|cancel|mat karo|rehne do|ruk jao)\b/i.test(message);
+  if (pending && (yes || no)) {
+    store.clearPendingChatAction();
+    if (no) return res.json({ ok: true, reply: "Theek hai, nahi kiya — woh post waisi hi hai.", action: "cancelled" });
+    if (pending.action === "delete_post") {
+      const r = await graph.deletePost(pending.params.postId);
+      if (!r.ok) return res.json({ ok: true, reply: `Delete nahi hui: ${r.error.message} — Business Suite se manually delete kar do.`, action: "delete_post" });
+      store.addAudit({ action: "deleted", postId: pending.params.postId, detail: "Post deleted (via chat).", result: "deleted" });
+      return res.json({ ok: true, reply: "Post delete ho gayi.", action: "delete_post", result: { postId: pending.params.postId } });
+    }
+    const done = await executeChatAction(pending.action, pending.params);
+    return res.json({ ok: true, reply: done.reply, action: pending.action, result: done.result || null });
+  }
+  const nowIso = new Date(Date.now() + 5 * 60 * 60 * 1000).toISOString().replace("Z", "+05:00");
+  const g = await generateChatAction(message, nowIso);
+  if (!g.ok) return res.status(503).json({ ok: false, error: g.reason, reply: "Gemini se baat nahi ho rahi — thodi der baad phir likho." });
+  const action = g.action;
+  const params = g.params || {};
+  if (action === "delete_post") {
+    const post = await findPostByMatch(params.match || "");
+    if (!post) return res.json({ ok: true, reply: `Woh post nahi mili — "${params.match || ""}" wali koi post nazar nahi aa rahi.`, action });
+    store.setPendingChatAction({ action, params: { postId: post.id, match: params.match } });
+    return res.json({ ok: true, reply: `Yeh post delete kar dun?\n"${(post.message || "").slice(0, 120)}"\n"Haan" likho to delete kar dunga, "nahi" likho to nahi karunga.`, action, result: { postId: post.id } });
+  }
+  if (action === "answer") return res.json({ ok: true, reply: g.reply || params.text || "Samajh nahi aaya — dobara likho.", action });
+  const done = await executeChatAction(action, params);
+  res.json({ ok: true, reply: done.reply, action, result: done.result || null });
+});
+
+// --- Webhook subscription (comment auto-reply, no scan tap) ---
+// The Meta app's Webhooks product must be configured first (callback URL
+// https://facebook-automation-agent-two.vercel.app/webhook + the
+// WEBHOOK_VERIFY_TOKEN from Vercel env, in the Meta app dashboard); these
+// routes only subscribe / check the Page itself.
+
+router.post("/webhook/subscribe", async (req, res) => {
+  const r = await graph.subscribeApp();
+  if (!r.ok) return res.status(503).json({ ok: false, error: r.error.code, detail: r.error.message });
+  store.addAudit({ action: "webhook_subscribed", detail: "Page subscribed to feed webhook (comments).", result: "subscribed" });
+  res.json({ ok: true, subscribed: r.subscribed, webhookConfigured: Boolean(config.webhookVerifyToken) });
+});
+
+router.get("/webhook/status", async (req, res) => {
+  const r = await graph.getSubscribedApps();
+  if (!r.ok) return res.status(503).json({ ok: false, error: r.error.code, detail: r.error.message });
+  res.json({ ok: true, webhookConfigured: Boolean(config.webhookVerifyToken), subscribedApps: r.apps });
 });
 
 module.exports = router;

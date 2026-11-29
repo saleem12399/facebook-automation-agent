@@ -195,6 +195,15 @@ function counts() {
   };
 }
 
+// Dashboard chat: one pending destructive action at a time (currently only
+// delete). The chat asks "yeh post delete kar dun?", the owner's next
+// "haan" executes it, "nahi" cancels it. In-memory like everything else
+// here — a redeploy clears it (safe: nothing executes without a fresh yes).
+let pendingChatAction = null;
+function setPendingChatAction(a) { pendingChatAction = a; }
+function getPendingChatAction() { return pendingChatAction; }
+function clearPendingChatAction() { pendingChatAction = null; }
+
 module.exports = {
   settings,
   addDraft,
@@ -216,4 +225,7 @@ module.exports = {
   hasCommentReply,
   listRepliedComments,
   counts,
+  setPendingChatAction,
+  getPendingChatAction,
+  clearPendingChatAction,
 };

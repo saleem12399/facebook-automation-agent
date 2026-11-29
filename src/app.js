@@ -7,6 +7,7 @@ const path = require("path");
 const config = require("./config");
 const store = require("./store");
 const adminRouter = require("./routes-admin");
+const webhookRouter = require("./routes-webhook");
 
 const app = express();
 
@@ -28,10 +29,15 @@ app.get("/health", (req, res) => {
       pageId: config.isConfigured.pageId(),
       gemini: config.isConfigured.gemini(),
       admin: config.isConfigured.admin(),
+      webhook: config.isConfigured.webhook(),
     },
     counts: store.counts(),
   });
 });
+
+// Meta webhook (public — Meta calls it without the admin token).
+// Mounted BEFORE /api so the admin auth never gates it.
+app.use("/webhook", webhookRouter);
 
 app.use("/api", adminRouter);
 

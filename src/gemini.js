@@ -171,4 +171,81 @@ async function generateCommentReply(commentText) {
   return r;
 }
 
-module.exports = { generateCaption, generateTopics, generateTitleDescription, generateCommentReply };
+// Dashboard chat router: the owner types an instruction in Roman Urdu /
+// English ("Fajr par post karo", "comments check karo", "pause karo") and
+// Gemini turns it into ONE action (JSON) + a short Roman Urdu reply.
+// This function never touches Facebook — the caller executes the action.
+async function generateChatAction(message, nowIso) {
+  if (!config.geminiApiKey) {
+    return { ok: false, reason: "gemini_not_configured" };
+  }
+  const system = [
+    "You are the router for a Facebook Page automation agent. The owner (Saleem) types an instruction in Roman Urdu or English.",
+    "Page: Entertaiment Hub (Islamic/educational reminders, ~18,000 followers). Owner speaks Roman Urdu — every reply must be simple Roman Urdu, 1–3 short lines.",
+    `Current time: ${nowIso} (Asia/Karachi, PKT = UTC+5).`,
+    "Return EXACTLY ONE JSON object and nothing else. Use only these actions:",
+    '{"action":"post_now","params":{"topic":"..."},"reply":"..."} — write + publish a post NOW about the topic.',
+    '{"action":"draft_post","params":{"topic":"..."},"reply":"..."} — write a post but only save it as a draft (do not publish).',
+    '{"action":"schedule_post","params":{"topic":"...","when_iso":"2026-11-29T21:00:00+05:00"},"reply":"..."} — schedule a post for when_iso (at least 10 minutes from now, within 29 days; convert vague times like "kal subah 9 baje" using the current time above; if no time is given, use "answer" and ask for the time).',
+    '{"action":"scan_comments","params":{},"reply":"..."} — check new comments and reply to the unanswered ones.',
+    '{"action":"show_status","params":{},"reply":"..."} — show the Page status (posts, engagement, unanswered comments).',
+    '{"action":"show_trends","params":{},"reply":"..."} — show what is trending on the Page + web.',
+    '{"action":"suggest_topics","params":{},"reply":"..."} — suggest new post topics from the Page\'s own data.',
+    '{"action":"queue_auto","params":{"count":3},"reply":"..."} — write + queue N auto-posts (default 3, max 5).',
+    '{"action":"run_auto","params":{},"reply":"..."} — publish the next queued auto-post now.',
+    '{"action":"pause","params":{},"reply":"..."} — pause auto-posting (kill switch).',
+    '{"action":"resume","params":{},"reply":"..."} — resume auto-posting.',
+    '{"action":"edit_post","params":{"match":"...","title":"...","description":"..."},"reply":"..."} — edit the latest post whose text contains "match". If the user did not give the new text, use "answer" and ask what to change.',
+    '{"action":"delete_post","params":{"match":"..."},"reply":"..."} — delete the latest post whose text contains "match". (The caller asks for confirmation first — just name the post.)',
+    '{"action":"answer","params":{"text":"..."},"reply":"..."} — no Facebook action; just answer the question or ask for the missing detail. Use this for greetings, questions about the agent, and anything unclear.',
+    "Rules: only ONE action. Never invent a topic, a time, or a post to delete. A bare 'haan/yes/ok' with no pending action is 'answer' — ask what to do.",
+  ].join("\n");
+  try {
+    const model = resolveModel(config.geminiModel);
+    let res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": config.geminiApiKey },
+      body: JSON.stringify({
+        system_instruction: { parts: [{ text: system }] },
+        contents: [{ role: "user", parts: [{ text: String(message).slice(0, 1000) }] }],
+        generationConfig: { temperature: 0.3, maxOutputTokens: 2048 },
+      }),
+    });
+    if (!res.ok && res.status === 404 && model !== CURRENT_MODEL) {
+      res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${CURRENT_MODEL}:generateContent`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": config.geminiApiKey },
+        body: JSON.stringify({
+          system_instruction: { parts: [{ text: system }] },
+          contents: [{ role: "user", parts: [{ text: String(message).slice(0, 1000) }] }],
+          generationConfig: { temperature: 0.3, maxOutputTokens: 2048 },
+        }),
+      });
+    }
+    if (!res.ok) {
+      let detail = "";
+      try {
+        const errBody = await res.json();
+        detail = (errBody?.error?.message || "").slice(0, 200);
+      } catch (e) { /* ignore */ }
+      return { ok: false, reason: `gemini_http_${res.status}${detail ? `: ${detail}` : ""}` };
+    }
+    const data = await res.json();
+    const text = (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("").trim();
+    if (!text) return { ok: false, reason: "gemini_empty" };
+    const start = text.indexOf("{");
+    const end = text.lastIndexOf("}");
+    if (start === -1 || end <= start) return { ok: true, action: "answer", params: { text }, reply: text };
+    try {
+      const parsed = JSON.parse(text.slice(start, end + 1));
+      if (!parsed || typeof parsed.action !== "string") throw new Error("no action");
+      return { ok: true, action: parsed.action, params: parsed.params || {}, reply: parsed.reply || "" };
+    } catch (e) {
+      return { ok: true, action: "answer", params: { text }, reply: text };
+    }
+  } catch (e) {
+    return { ok: false, reason: `gemini_error_${e.message || "network"}` };
+  }
+}
+
+module.exports = { generateCaption, generateTopics, generateTitleDescription, generateCommentReply, generateChatAction };

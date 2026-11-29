@@ -82,6 +82,22 @@
     <div id="pageStatus"><p class="muted">Loading…</p></div>
   </div>
 
+  <div class="card" id="chatCard" style="display:none">
+    <h2>Chat — agent ko likho</h2>
+    <p class="muted">Jaise Muse se baat karte ho, waise hi yahan likho — agent khud samajh kar kaam karega. Jaise: "Sabr par post karo", "comments check karo", "kal subah 9 baje Fajr par post schedule karo", "trending dikhao", "pause karo". Delete karne se pehle agent hamesha poochta hai.</p>
+    <div id="chatLog" style="max-height:300px;overflow-y:auto;border:1px solid #e0e0e0;border-radius:8px;padding:10px;margin-bottom:10px;background:#fafafa"></div>
+    <div class="row">
+      <button class="btn-small" onclick="chatQuick('Sabr par post karo')">Post banao</button>
+      <button class="btn-small" onclick="chatQuick('Comments check karo')">Comments check karo</button>
+      <button class="btn-small" onclick="chatQuick('Trending dikhao')">Trending dikhao</button>
+      <button class="btn-small" onclick="chatQuick('Page ki status dikhao')">Status dikhao</button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <input type="text" id="chatInput" placeholder="Yahan likho..." style="flex:1" onkeydown="if(event.key==='Enter')sendChat()">
+      <button class="btn-primary" onclick="sendChat()">Bhejo</button>
+    </div>
+  </div>
+
   <div class="card" id="composeCard" style="display:none">
     <h2>New post — title + description</h2>
     <label>Post idea (for Gemini — optional)</label>
@@ -208,8 +224,8 @@
     sessionStorage.setItem('fb_admin_token', token);
     setMsg('', true);
     show('loginCard', false);
-    ['statusCard','pageStatusCard','composeCard','draftsCard','autoCard','scheduledCard','trendsCard','topicsCard','commentsCard','videosCard','messagesCard','reelsCard','postsCard','insightsCard','auditCard'].forEach(id => show(id, true));
-    loadStatus(); loadPageStatus(); loadDrafts(); loadScheduled(); loadPosts(); loadInsights(); loadAudit(); loadAutoQueue(); loadVideos(); loadMessages();
+    ['statusCard','pageStatusCard','chatCard','composeCard','draftsCard','autoCard','scheduledCard','trendsCard','topicsCard','commentsCard','videosCard','messagesCard','reelsCard','postsCard','insightsCard','auditCard'].forEach(id => show(id, true));
+    loadStatus(); loadPageStatus(); loadChatHistory(); loadDrafts(); loadScheduled(); loadPosts(); loadInsights(); loadAudit(); loadAutoQueue(); loadVideos(); loadMessages();
   }
 
   async function loadStatus() {
@@ -642,6 +658,51 @@
         (c.unread_count ? ' <span class="badge pending">' + c.unread_count + ' unread</span>' : '') + '</div>'
       ).join('') : '<p class="muted">No conversations.</p>');
   }
+
+  // Dashboard chat — like Muse: type an instruction, the agent does it.
+  function chatBubble(who, text) {
+    const el = document.createElement('div');
+    el.style.cssText = who === 'you' ? 'text-align:right;margin:6px 0' : 'text-align:left;margin:6px 0';
+    const inner = document.createElement('span');
+    inner.style.cssText = who === 'you'
+      ? 'display:inline-block;background:#1976d2;color:#fff;border-radius:12px 12px 4px 12px;padding:8px 12px;max-width:85%;white-space:pre-wrap;word-break:break-word;text-align:left'
+      : 'display:inline-block;background:#fff;border:1px solid #e0e0e0;border-radius:12px 12px 12px 4px;padding:8px 12px;max-width:85%;white-space:pre-wrap;word-break:break-word';
+    inner.textContent = text;
+    el.appendChild(inner);
+    const log = document.getElementById('chatLog');
+    log.appendChild(el);
+    log.scrollTop = log.scrollHeight;
+    return el;
+  }
+  function saveChatHistory() {
+    try {
+      const items = [...document.querySelectorAll('#chatLog > div')].map(d => ({ who: d.style.textAlign === 'right' ? 'you' : 'agent', text: d.textContent }));
+      localStorage.setItem('fb_chat_history', JSON.stringify(items.slice(-30)));
+    } catch (e) {}
+  }
+  function loadChatHistory() {
+    try {
+      const items = JSON.parse(localStorage.getItem('fb_chat_history') || '[]');
+      if (!items.length) { chatBubble('agent', 'Salam! Main tumhara Page agent hun. Mujhe likho — jaise "Sabr par post karo" ya "comments check karo".'); return; }
+      items.forEach(m => chatBubble(m.who, m.text));
+    } catch (e) {}
+  }
+  async function sendChat(text) {
+    const input = document.getElementById('chatInput');
+    const msg = (text || input.value || '').trim();
+    if (!msg) return;
+    input.value = '';
+    chatBubble('you', msg);
+    saveChatHistory();
+    const typing = chatBubble('agent', '…');
+    const d = await api('/api/chat', { method: 'POST', body: JSON.stringify({ message: msg }) });
+    typing.remove();
+    if (!d) { chatBubble('agent', 'Kuch ghalat ho gaya — dobara likho.'); saveChatHistory(); return; }
+    chatBubble('agent', d.reply || 'Ho gaya.');
+    saveChatHistory();
+    loadPosts(); loadDrafts(); loadAutoQueue(); loadStatus(); loadAudit();
+  }
+  function chatQuick(text) { document.getElementById('chatInput').value = text; sendChat(text); }
 
   async function publishReel() {
     const videoUrl = document.getElementById('reelUrl').value.trim();

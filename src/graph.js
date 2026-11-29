@@ -345,6 +345,22 @@ async function fetchPageTokens() {
   return { ok: true, pages: (r.data.data || []).map((p) => ({ id: p.id, name: p.name, fan_count: p.fan_count, access_token: p.access_token })) };
 }
 
+// Webhook subscription — the Page asks Meta to send it feed events
+// (comments on its posts) at the app's /webhook callback URL. The app's
+// Webhooks product must be configured first (callback URL + verify token
+// in the Meta app dashboard); this call only subscribes the Page itself.
+async function subscribeApp() {
+  const r = await call({ method: "POST", path: pagePath("/{page-id}/subscribed_apps"), body: { subscribed_fields: "feed" } });
+  if (!r.ok) return r;
+  return { ok: true, subscribed: r.data.success !== undefined ? r.data.success : true };
+}
+
+async function getSubscribedApps() {
+  const r = await call({ path: pagePath("/{page-id}/subscribed_apps") });
+  if (!r.ok) return r;
+  return { ok: true, apps: r.data.data || [] };
+}
+
 module.exports = {
   call,
   fetchPageTokens,
@@ -367,6 +383,8 @@ module.exports = {
   replyComment,
   hideComment,
   deleteComment,
+  subscribeApp,
+  getSubscribedApps,
   getLastRateUsage,
   toUnixSeconds,
 };
