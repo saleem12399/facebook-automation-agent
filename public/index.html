@@ -5,823 +5,1529 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Facebook Automation Agent — Entertaiment Hub</title>
 <style>
-  * { box-sizing: border-box; }
-  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #f4f6f8; color: #1a1a1a; }
-  header { background: #1877f2; color: #fff; padding: 14px 16px; }
-  header h1 { margin: 0; font-size: 18px; }
-  header p { margin: 2px 0 0; font-size: 13px; opacity: .85; }
-  main { padding: 12px; max-width: 720px; margin: 0 auto; }
-  .card { background: #fff; border-radius: 10px; padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
-  .card h2 { margin: 0 0 8px; font-size: 15px; }
-  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  input[type=password], input[type=text], input[type=datetime-local], textarea { flex: 1; min-width: 160px; padding: 10px; font-size: 15px; border: 1px solid #ccc; border-radius: 8px; font-family: inherit; }
-  textarea { width: 100%; min-height: 90px; resize: vertical; }
-  button { padding: 10px 16px; font-size: 15px; border: 0; border-radius: 8px; cursor: pointer; }
-  .btn-primary { background: #1877f2; color: #fff; }
-  .btn-approve { background: #42b72a; color: #fff; }
-  .btn-reject { background: #fff; color: #c0392b; border: 1px solid #c0392b; }
-  .btn-danger { background: #c0392b; color: #fff; }
-  .btn-small { padding: 6px 10px; font-size: 13px; }
-  .badge { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 20px; background: #e8f5e9; color: #2e7d32; }
-  .badge.pending { background: #fff8e1; color: #f57f17; }
-  .badge.published, .badge.sent { background: #e8f5e9; color: #2e7d32; }
-  .badge.scheduled { background: #e3f2fd; color: #1565c0; }
-  .badge.rejected, .badge.failed { background: #fce4ec; color: #c62828; }
-  .badge.agent { background: #e3f2fd; color: #1565c0; }
-  .muted { color: #666; font-size: 13px; }
-  .item { border-top: 1px solid #eee; padding-top: 10px; margin-top: 10px; }
-  .item:first-of-type { border-top: 0; margin-top: 0; padding-top: 0; }
-  .msg { background: #f1f1f1; border-radius: 8px; padding: 8px 10px; margin: 6px 0; font-size: 14px; white-space: pre-wrap; word-break: break-word; }
-  .status-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 14px; }
-  .status-grid b { font-weight: 600; }
-  #msg { color: #c0392b; font-size: 13px; min-height: 18px; }
-  .ok { color: #2e7d32; } .err { color: #c0392b; }
-  label { font-size: 13px; color: #555; display: block; margin: 8px 0 4px; }
-  .eng { font-size: 13px; color: #555; }
-  .eng b { color: #1a1a1a; }
-  .comment { background: #f9f9f9; border-radius: 8px; padding: 8px 10px; margin: 6px 0; font-size: 13px; }
-  .audit { font-size: 13px; border-top: 1px solid #eee; padding: 6px 0; }
-  .audit:first-of-type { border-top: 0; }
+  :root{
+    --navy:#0b2545; --navy2:#123a6d; --blue:#2563eb; --blue-d:#1d4ed8; --blue-soft:#eff6ff;
+    --bg:#f1f5f9; --card:#ffffff; --ink:#0f172a; --muted:#64748b; --border:#e2e8f0;
+    --green:#16a34a; --green-soft:#f0fdf4; --amber:#d97706; --amber-soft:#fffbeb;
+    --red:#dc2626; --red-soft:#fef2f2; --radius:12px;
+    --shadow:0 1px 2px rgba(15,23,42,.06),0 1px 3px rgba(15,23,42,.04);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.45;-webkit-text-size-adjust:100%}
+  a{color:var(--blue);text-decoration:none}
+  a:hover{text-decoration:underline}
+  h1{font-size:19px;margin:0}
+  h2{font-size:15px;margin:0 0 4px}
+  h3{font-size:13px;margin:0 0 6px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+  p{margin:6px 0}
+  .muted{color:var(--muted);font-size:13px}
+  .ok{color:var(--green)} .err{color:var(--red)} .warn{color:var(--amber)}
+  .mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;word-break:break-all}
+
+  /* ---------- Login gate ---------- */
+  #loginView{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;background:var(--navy)}
+  .login-card{background:#fff;border-radius:16px;padding:28px 24px;max-width:380px;width:100%;box-shadow:0 12px 32px rgba(0,0,0,.25)}
+  .login-card .brand{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+  .login-card .brand .logo{width:42px;height:42px;border-radius:11px;background:var(--navy);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:16px}
+  .login-card h1{font-size:19px}
+  .login-card p{color:var(--muted);font-size:13px}
+
+  /* ---------- App shell ---------- */
+  #app{display:none}
+  #app.on{display:block}
+  .sidebar{position:fixed;left:0;top:0;bottom:0;width:240px;background:var(--navy);color:#dbe7f5;display:flex;flex-direction:column;z-index:30}
+  .side-brand{padding:16px 16px 12px;border-bottom:1px solid rgba(255,255,255,.1)}
+  .side-brand .row1{display:flex;align-items:center;gap:10px}
+  .side-brand .logo{width:38px;height:38px;border-radius:10px;background:var(--blue);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;flex:none}
+  .side-brand .name{font-weight:700;color:#fff;font-size:15px;line-height:1.2}
+  .side-brand .sub{font-size:12px;color:#9db4d0}
+  .side-page{margin-top:12px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:10px 12px}
+  .side-page .pname{color:#fff;font-weight:600;font-size:14px}
+  .side-page .pmeta{font-size:12px;color:#9db4d0;margin-top:2px}
+  .side-nav{flex:1;overflow-y:auto;padding:10px 8px}
+  .side-nav button{display:flex;align-items:center;gap:11px;width:100%;text-align:left;background:none;border:0;color:#c7d6ea;padding:9px 10px;border-radius:9px;font-size:14px;cursor:pointer;margin-bottom:2px}
+  .side-nav button svg{flex:none;opacity:.85}
+  .side-nav button:hover{background:rgba(255,255,255,.08);color:#fff}
+  .side-nav button.active{background:var(--blue);color:#fff}
+  .side-foot{padding:12px 16px;border-top:1px solid rgba(255,255,255,.1);font-size:12px;color:#9db4d0}
+  .side-foot .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px}
+  .dot.g{background:#22c55e}.dot.r{background:#ef4444}.dot.a{background:#f59e0b}
+  .dot.g,.dot.r,.dot.a{box-shadow:0 0 0 3px rgba(255,255,255,.12)}
+
+  .topbar{position:sticky;top:0;z-index:20;background:#fff;border-bottom:1px solid var(--border);padding:12px 20px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .topbar .titles{flex:1;min-width:140px}
+  .topbar .titles h1{font-size:18px}
+  .topbar .titles p{margin:1px 0 0;font-size:12.5px;color:var(--muted)}
+  .main{margin-left:240px;padding:18px 20px 96px;max-width:1060px}
+  .page{display:none}
+  .page.active{display:block;animation:fade .18s ease}
+  @keyframes fade{from{opacity:.4}to{opacity:1}}
+
+  /* ---------- Cards / grids / buttons ---------- */
+  .card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin-bottom:14px;box-shadow:var(--shadow)}
+  .card h2{font-size:16px}
+  .card .sub{color:var(--muted);font-size:13px;margin:2px 0 10px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px}
+  .metric{background:#fff;border:1px solid var(--border);border-radius:var(--radius);padding:14px;box-shadow:var(--shadow)}
+  .metric .lbl{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+  .metric .val{font-size:24px;font-weight:700;color:var(--navy);margin-top:2px}
+  .metric .note{font-size:12px;color:var(--muted);margin-top:2px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .row.between{justify-content:space-between}
+  button{font-family:inherit;cursor:pointer}
+  .btn{display:inline-flex;align-items:center;gap:6px;padding:10px 16px;font-size:14px;font-weight:600;border:0;border-radius:9px;background:var(--blue);color:#fff}
+  .btn:hover{background:var(--blue-d)}
+  .btn.navy{background:var(--navy)} .btn.navy:hover{background:var(--navy2)}
+  .btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--border)} .btn.ghost:hover{background:#f8fafc}
+  .btn.danger{background:var(--red)} .btn.danger:hover{background:#b91c1c}
+  .btn.success{background:var(--green)} .btn.success:hover{background:#15803d}
+  .btn.sm{padding:7px 11px;font-size:13px;border-radius:8px}
+  .btn:disabled{opacity:.55;cursor:default}
+  input[type=password],input[type=text],input[type=datetime-local],input[type=url],textarea,select{width:100%;padding:10px 12px;font-size:15px;border:1px solid #cbd5e1;border-radius:9px;font-family:inherit;background:#fff;color:var(--ink)}
+  input:focus,textarea:focus,select:focus{outline:2px solid var(--blue);outline-offset:0;border-color:var(--blue)}
+  textarea{min-height:96px;resize:vertical}
+  label{display:block;font-size:13px;font-weight:600;color:#334155;margin:12px 0 5px}
+  .badge{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;padding:3px 9px;border-radius:20px;background:var(--blue-soft);color:var(--blue-d);white-space:nowrap}
+  .badge.green{background:var(--green-soft);color:var(--green)}
+  .badge.amber{background:var(--amber-soft);color:var(--amber)}
+  .badge.red{background:var(--red-soft);color:var(--red)}
+  .badge.gray{background:#f1f5f9;color:var(--muted)}
+  .badge.navy{background:var(--navy);color:#fff}
+  .item{border-top:1px solid var(--border);padding:12px 0}
+  .item:first-of-type{border-top:0;padding-top:2px}
+  .msg{background:#f8fafc;border:1px solid var(--border);border-radius:9px;padding:9px 11px;font-size:14px;white-space:pre-wrap;word-break:break-word;margin:6px 0}
+  .eng{font-size:13px;color:var(--muted)}
+  .eng b{color:var(--ink)}
+  .empty{background:#f8fafc;border:1px dashed #cbd5e1;border-radius:10px;padding:16px;text-align:center;color:var(--muted);font-size:13.5px}
+  .statusline{font-size:13px;min-height:18px;margin-top:6px}
+  .audit{font-size:13.5px;border-top:1px solid var(--border);padding:9px 0}
+  .audit:first-of-type{border-top:0}
+  .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+  .tabs button{padding:8px 14px;font-size:13.5px;font-weight:600;border:1px solid var(--border);border-radius:20px;background:#fff;color:var(--muted)}
+  .tabs button.active{background:var(--navy);border-color:var(--navy);color:#fff}
+  .tabs button .cnt{opacity:.75;font-weight:500;margin-left:3px}
+
+  /* ---------- Post cards ---------- */
+  .postcard{border:1px solid var(--border);border-radius:11px;padding:13px;margin-bottom:11px;background:#fff}
+  .postcard .ptext{font-size:14.5px;white-space:pre-wrap;word-break:break-word;margin:6px 0}
+  .postcard img.pimg{width:100%;max-height:280px;object-fit:cover;border-radius:9px;margin:6px 0}
+  .postcard .pmeta{font-size:12.5px;color:var(--muted)}
+  .bar{height:7px;background:#e2e8f0;border-radius:4px;overflow:hidden;margin:5px 0 2px}
+  .bar i{display:block;height:100%;background:var(--blue);border-radius:4px}
+
+  /* ---------- Facebook preview ---------- */
+  .fbprev{border:1px solid var(--border);border-radius:12px;overflow:hidden;background:#fff;max-width:520px}
+  .fbprev .fp-head{display:flex;gap:10px;padding:12px 12px 0;align-items:center}
+  .fbprev .fp-ava{width:40px;height:40px;border-radius:50%;background:var(--navy);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;flex:none}
+  .fbprev .fp-name{font-weight:700;font-size:14.5px}
+  .fbprev .fp-time{font-size:12px;color:var(--muted)}
+  .fbprev .fp-body{padding:10px 12px;font-size:14.5px;white-space:pre-wrap;word-break:break-word}
+  .fbprev img{width:100%;display:block;max-height:320px;object-fit:cover}
+  .fbprev .fp-foot{border-top:1px solid var(--border);padding:9px 12px;font-size:13px;color:var(--muted);display:flex;gap:16px}
+
+  /* ---------- Chat ---------- */
+  .chatlog{max-height:340px;overflow-y:auto;border:1px solid var(--border);border-radius:11px;padding:12px;margin-bottom:10px;background:#f8fafc}
+  .bubble{margin:7px 0}
+  .bubble .in{display:inline-block;border-radius:14px;padding:9px 13px;max-width:88%;white-space:pre-wrap;word-break:break-word;font-size:14.5px;text-align:left}
+  .bubble.you{text-align:right}
+  .bubble.you .in{background:var(--blue);color:#fff;border-bottom-right-radius:5px}
+  .bubble.agent .in{background:#fff;border:1px solid var(--border);border-bottom-left-radius:5px}
+  .bubble.typing .in{color:var(--muted);font-style:italic}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+  .chip{padding:7px 12px;font-size:13px;font-weight:600;border:1px solid var(--border);border-radius:20px;background:#fff;color:var(--navy)}
+  .chip:hover{background:var(--blue-soft);border-color:var(--blue)}
+  .chatinput{display:flex;gap:8px}
+  .chatinput input{flex:1}
+
+  /* ---------- Bottom nav (mobile) + sheet ---------- */
+  .bottomnav{display:none}
+  .sheet{display:none}
+  .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:86px;z-index:60;max-width:92vw;background:var(--navy);color:#fff;font-size:14px;padding:11px 16px;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.3);display:none}
+  .toast.show{display:block}
+  .toast.err{background:#7f1d1d}
+  .toast.ok{background:#14532d}
+  .kv{display:grid;grid-template-columns:150px 1fr;gap:6px 12px;font-size:14px}
+  .kv dt{color:var(--muted)} .kv dd{margin:0}
+  .switch{position:relative;display:inline-block;width:44px;height:24px;flex:none}
+  .switch input{opacity:0;width:0;height:0}
+  .switch .sl{position:absolute;inset:0;background:#cbd5e1;border-radius:20px;transition:.15s}
+  .switch .sl:before{content:"";position:absolute;width:18px;height:18px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.15s;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+  .switch input:checked + .sl{background:var(--green)}
+  .switch input:checked + .sl:before{transform:translateX(20px)}
+  .setting-row{display:flex;gap:12px;align-items:center;justify-content:space-between;border-top:1px solid var(--border);padding:12px 0}
+  .setting-row:first-of-type{border-top:0}
+  .setting-row .t{font-weight:600;font-size:14.5px}
+  .setting-row .d{font-size:13px;color:var(--muted);margin-top:2px}
+
+  @media (max-width: 899px){
+    .sidebar{display:none}
+    .main{margin-left:0;padding:14px 12px 110px}
+    .metrics{grid-template-columns:1fr 1fr}
+    .grid2{grid-template-columns:1fr}
+    .topbar{padding:10px 14px}
+    .topbar .titles h1{font-size:17px}
+    .bottomnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:40;background:#fff;border-top:1px solid var(--border);padding:6px 4px calc(6px + env(safe-area-inset-bottom));justify-content:space-around}
+    .bottomnav button{flex:1;background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;font-weight:600;color:var(--muted);padding:4px 0}
+    .bottomnav button.active{color:var(--blue)}
+    .sheet{position:fixed;left:0;right:0;bottom:0;z-index:50;background:#fff;border-radius:18px 18px 0 0;box-shadow:0 -8px 30px rgba(0,0,0,.25);padding:10px 14px calc(18px + env(safe-area-inset-bottom));max-height:70vh;overflow-y:auto}
+    .sheet.open{display:block}
+    .sheet .grab{width:40px;height:4px;border-radius:2px;background:#cbd5e1;margin:2px auto 10px}
+    .sheet button{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:none;border:0;padding:12px 8px;font-size:15px;font-weight:600;color:var(--ink);border-bottom:1px solid #f1f5f9}
+    .sheet button svg{color:var(--blue)}
+    .scrim{position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:45;display:none}
+    .scrim.open{display:block}
+    .kv{grid-template-columns:120px 1fr}
+  }
+  @media (min-width: 900px){
+    .bottomnav,.sheet,.scrim{display:none !important}
+  }
 </style>
 </head>
 <body>
-<header>
-  <h1>Facebook Automation Agent</h1>
-  <p>Entertaiment Hub — FULL-AUTO for the owner's Page. Every post is logged below.</p>
-</header>
-<main>
-  <div class="card" id="loginCard">
-    <h2>Admin sign-in</h2>
-    <div class="row">
-      <input type="password" id="token" placeholder="Admin token" autocomplete="off">
-      <button class="btn-primary" onclick="saveToken()">Open</button>
+
+<!-- ================= LOGIN ================= -->
+<div id="loginView">
+  <div class="login-card">
+    <div class="brand"><div class="logo">EH</div><div><h1>Facebook Automation Agent</h1><div class="muted">AI Control Center — Entertaiment Hub</div></div></div>
+    <p>Sign in with your admin password to open the control center. The password stays only in this browser — never share it.</p>
+    <label for="token">Admin password</label>
+    <input type="password" id="token" placeholder="Admin password" autocomplete="off">
+    <div style="margin-top:14px"><button class="btn navy" style="width:100%;justify-content:center" onclick="saveToken()">Open control center</button></div>
+    <p class="muted" style="margin-top:12px">Page: Entertaiment Hub · ~18,000 followers · FULL-AUTO for the owner's Page.</p>
+  </div>
+</div>
+
+<!-- ================= APP SHELL ================= -->
+<div id="app">
+  <aside class="sidebar">
+    <div class="side-brand">
+      <div class="row1"><div class="logo">EH</div><div><div class="name">FB Agent</div><div class="sub">Automation Control Center</div></div></div>
+      <div class="side-page">
+        <div class="pname">Entertaiment Hub</div>
+        <div class="pmeta" id="sideFollowers">— followers</div>
+        <div class="pmeta" id="sideConn"><span class="dot a"></span>Checking connection…</div>
+      </div>
     </div>
-    <p class="muted">The token is stored only on this phone (this browser). Never share it.</p>
-    <div id="msg"></div>
-  </div>
-
-  <div class="card" id="statusCard" style="display:none">
-    <h2>Status</h2>
-    <div class="status-grid" id="statusGrid"></div>
-    <div class="row" style="margin-top:10px">
-      <span id="modeBadge" class="badge">mode…</span>
-      <button class="btn-danger btn-small" id="pauseBtn" onclick="togglePause()">Pause auto-posting</button>
-      <button class="btn-primary btn-small" onclick="setMode('approval')">Switch to approval-first</button>
-      <button class="btn-primary btn-small" onclick="setMode('auto')">Switch to full-auto</button>
+    <nav class="side-nav" id="sideNav"></nav>
+    <div class="side-foot">
+      <div id="sideAgent"><span class="dot a"></span>Agent: checking…</div>
+      <div id="sideMode" style="margin-top:4px">Mode: —</div>
+      <div style="margin-top:4px">v0.1.0 · single Page</div>
     </div>
-    <p class="muted" id="modeNote"></p>
-    <div class="row" style="margin-top:10px">
-      <button class="btn-primary btn-small" onclick="checkPage()">Check Page connection</button>
-      <span id="pageInfo" class="muted"></span>
-    </div>
+  </aside>
+
+  <div class="topbar">
+    <div class="titles"><h1 id="topTitle">Overview</h1><p id="topSub">Your Page at a glance</p></div>
+    <span class="badge green" id="connBadge">● Connected</span>
+    <span class="badge navy" id="agentBadge">Agent ON</span>
   </div>
 
-  <div class="card" id="pageStatusCard" style="display:none">
-    <h2>Page status — kya chal raha hai <button class="btn-primary btn-small" onclick="loadPageStatus()">Refresh</button></h2>
-    <p class="muted">Live view: the Page under the agent's control — latest posts, recent comments, real insights, what is performing and what is not.</p>
-    <div id="pageStatus"><p class="muted">Loading…</p></div>
-  </div>
+  <main class="main">
 
-  <div class="card" id="chatCard" style="display:none">
-    <h2>Chat — agent ko likho</h2>
-    <p class="muted">Jaise Muse se baat karte ho, waise hi yahan likho — agent khud samajh kar kaam karega. Jaise: "Sabr par post karo", "comments check karo", "kal subah 9 baje Fajr par post schedule karo", "trending dikhao", "pause karo", "purani posts delete karo". Delete karne se pehle agent hamesha poochta hai.</p>
-    <div id="chatLog" style="max-height:300px;overflow-y:auto;border:1px solid #e0e0e0;border-radius:8px;padding:10px;margin-bottom:10px;background:#fafafa"></div>
-    <div class="row">
-      <button class="btn-small" onclick="chatQuick('Sabr par post karo')">Post banao</button>
-      <button class="btn-small" onclick="chatQuick('Comments check karo')">Comments check karo</button>
-      <button class="btn-small" onclick="chatQuick('Trending dikhao')">Trending dikhao</button>
-      <button class="btn-small" onclick="chatQuick('Page ki status dikhao')">Status dikhao</button>
-    </div>
-    <div class="row" style="margin-top:10px">
-      <input type="text" id="chatInput" placeholder="Yahan likho..." style="flex:1" onkeydown="if(event.key==='Enter')sendChat()">
-      <button class="btn-primary" onclick="sendChat()">Bhejo</button>
-    </div>
-  </div>
+    <!-- ============ 1. OVERVIEW ============ -->
+    <section class="page" id="page-overview">
+      <div class="card">
+        <div class="row between">
+          <div>
+            <h2 id="ovPageName">Entertaiment Hub</h2>
+            <p class="sub" id="ovPageLine">Loading Page info…</p>
+          </div>
+          <button class="btn ghost sm" onclick="loadOverview(true)">Refresh</button>
+        </div>
+        <div class="row" id="ovBadges"></div>
+        <p class="muted" id="ovVerdict" style="margin-top:10px"></p>
+      </div>
+      <div class="metrics" id="ovMetrics"></div>
+      <div class="grid2">
+        <div class="card">
+          <h2>Quick actions</h2>
+          <p class="sub">Real actions — every button does something.</p>
+          <div class="row">
+            <button class="btn sm" onclick="nav('create')">＋ Create post</button>
+            <button class="btn ghost sm" onclick="nav('comments');scanComments(false)">Check comments</button>
+            <button class="btn ghost sm" onclick="nav('trends')">Generate viral idea</button>
+            <button class="btn ghost sm" onclick="nav('create');setTimeout(()=>document.getElementById('schedTime').focus(),300)">Schedule post</button>
+            <button class="btn navy sm" onclick="nav('agent')">Open AI Agent</button>
+          </div>
+          <h2 style="margin-top:16px">Best &amp; weakest post</h2>
+          <div id="ovBest"></div>
+        </div>
+        <div class="card">
+          <div class="row between"><h2>Recent activity</h2><button class="btn ghost sm" onclick="nav('activity')">See all</button></div>
+          <p class="sub">Latest actions from the activity log.</p>
+          <div id="ovActivity"><p class="muted">Loading…</p></div>
+        </div>
+      </div>
+    </section>
 
-  <div class="card" id="composeCard" style="display:none">
-    <h2>New post — title + description</h2>
-    <label>Post idea (for Gemini — optional)</label>
-    <div class="row">
-      <input type="text" id="brief" placeholder="e.g. funny video, evening post">
-      <button class="btn-primary" onclick="genTitleDesc()">Generate title + description</button>
-    </div>
-    <div id="titleStatus" class="muted"></div>
-    <label>Title (the hook line — published as the first line of the post)</label>
-    <input type="text" id="postTitle" placeholder="e.g. Aaj ki sab se funny video!">
-    <label>Description (the body — hashtags included)</label>
-    <textarea id="message" placeholder="Write the description here..."></textarea>
-    <label>Photo URL (optional — leave empty for a text post)</label>
-    <input type="text" id="photoUrl" placeholder="https://...">
-    <label>Photo — phone se chuno (seedha upload, link ki zaroorat nahi)</label>
-    <div class="row">
-      <input type="file" id="photoFile" accept="image/jpeg,image/png,image/webp,image/gif" style="flex:1">
-      <button class="btn-primary" onclick="uploadPhotoPost()">Photo upload karo</button>
-    </div>
-    <label>Video — phone se chuno (seedha upload, link ki zaroorat nahi; 50 MB tak)</label>
-    <div class="row">
-      <input type="file" id="videoFile" accept="video/*" style="flex:1">
-      <button class="btn-primary" onclick="uploadVideoPost()">Video upload karo</button>
-    </div>
-    <label>Schedule (optional — 10 min to 29 days ahead; empty = publish on approve)</label>
-    <input type="datetime-local" id="schedTime">
-    <div class="row" style="margin-top:10px">
-      <button class="btn-primary" onclick="saveDraft()">Save as draft</button>
-      <span class="muted">Drafts never post by themselves.</span>
-    </div>
-  </div>
+    <!-- ============ 2. AI AGENT ============ -->
+    <section class="page" id="page-agent">
+      <div class="card">
+        <div class="row between">
+          <div><h2>AI Agent — command center</h2><p class="sub">Type an instruction like you talk to Muse. The agent does the work and tells you what happened.</p></div>
+          <button class="btn ghost sm" onclick="clearChat()">Clear chat</button>
+        </div>
+        <div class="row" style="margin-bottom:10px"><span class="badge navy" id="chatStatusBadge">Agent: checking…</span><span class="muted" id="chatStatusNote"></span></div>
+        <div class="chatlog" id="chatLog"></div>
+        <div class="chips" id="chatChips"></div>
+        <div class="chatinput">
+          <input type="text" id="chatInput" placeholder="Yahan likho… jaise: Sabr par post karo" onkeydown="if(event.key==='Enter')sendChat()">
+          <button class="btn" onclick="sendChat()">Bhejo</button>
+        </div>
+        <p class="muted" style="margin-top:10px">Delete karne se pehle agent hamesha poochta hai aur post ka naam batata hai. Bulk delete (purani posts): agent pehle list dikhata hai aur "Haan" ka wait karta hai — <b>aaj ki posts bulk delete se mehfooz hain</b> (wo submission ke liye hain).</p>
+      </div>
+      <div class="card">
+        <h2>Auto-posting</h2>
+        <p class="sub">The agent posts by itself from the queue (one item per run). Pause stops it immediately.</p>
+        <div class="row">
+          <button class="btn sm" onclick="genAutoQueue()">Generate topics &amp; queue 3 posts</button>
+          <button class="btn success sm" onclick="runAuto()">Run auto-post now</button>
+          <button class="btn ghost sm" onclick="nav('schedule')">Open queue</button>
+        </div>
+        <div id="agentAutoQueue" style="margin-top:8px"><p class="muted">Queue not loaded yet.</p></div>
+      </div>
+    </section>
 
-  <div class="card" id="draftsCard" style="display:none">
-    <h2>Approval queue <span class="badge pending" id="pendingCount"></span></h2>
-    <div id="drafts"><p class="muted">Loading…</p></div>
-  </div>
+    <!-- ============ 3. CREATE POST ============ -->
+    <section class="page" id="page-create">
+      <div class="card">
+        <h2>Create post — composer</h2>
+        <p class="sub">AI writes the title + description, you edit it, then save as draft, publish now, or schedule it.</p>
+        <label for="brief">Post idea (for Gemini — optional, but helps)</label>
+        <input type="text" id="brief" placeholder="e.g. Sabr par Islamic reminder, viral islamic post urdu">
+        <div class="row" style="margin-top:10px">
+          <button class="btn" id="genBtn" onclick="genTitleDesc()">✦ Generate title + description</button>
+          <button class="btn ghost" id="regenBtn" onclick="genTitleDesc(true)">Regenerate</button>
+        </div>
+        <div id="titleStatus" class="statusline muted"></div>
+        <label for="postTitle">Title (the hook line — first line of the post)</label>
+        <input type="text" id="postTitle" placeholder="e.g. Sabr — sab se bari taaqat" oninput="updatePreview()">
+        <label for="message">Description (the body — hashtags included)</label>
+        <textarea id="message" placeholder="Write the description here..." oninput="updatePreview()"></textarea>
+        <label for="photoUrl">Photo URL (optional — leave empty for a text post)</label>
+        <input type="url" id="photoUrl" placeholder="https://..." oninput="updatePreview()">
+        <div class="grid2" style="margin-top:6px">
+          <div>
+            <label for="photoFile">Photo — phone se chuno (seedha upload)</label>
+            <div class="row"><input type="file" id="photoFile" accept="image/jpeg,image/png,image/webp,image/gif" style="flex:1" onchange="updatePreview()"><button class="btn sm" onclick="uploadPhotoPost()">Upload photo post</button></div>
+          </div>
+          <div>
+            <label for="videoFile">Video — phone se chuno (50 MB tak)</label>
+            <div class="row"><input type="file" id="videoFile" accept="video/*" style="flex:1"><button class="btn sm" onclick="uploadVideoPost()">Upload video post</button></div>
+          </div>
+        </div>
+        <label for="schedTime">Schedule (optional — 10 min to 29 days ahead; empty = publish on approve)</label>
+        <input type="datetime-local" id="schedTime">
+        <div class="row" style="margin-top:14px">
+          <button class="btn ghost" onclick="saveDraft()">Save as draft</button>
+          <button class="btn success" onclick="publishNow()">Publish now</button>
+          <button class="btn navy" onclick="scheduleComposerPost()">Schedule</button>
+        </div>
+        <div id="composeStatus" class="statusline muted"></div>
+      </div>
+      <div class="card">
+        <h2>Facebook preview</h2>
+        <p class="sub">How the post will look on the Page.</p>
+        <div class="fbprev">
+          <div class="fp-head"><div class="fp-ava">EH</div><div><div class="fp-name">Entertaiment Hub</div><div class="fp-time">Just now · Public</div></div></div>
+          <div class="fp-body" id="previewText">Your post text will appear here…</div>
+          <img id="previewImg" style="display:none" alt="Post photo preview">
+          <div class="fp-foot"><span>Like</span><span>Comment</span><span>Share</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Reels — publish (experimental)</h2>
+        <p class="sub">Reels go up via the API but cannot be read, edited or deleted afterwards. 9:16 video, 3–90 seconds, public video URL.</p>
+        <label for="reelUrl">Video URL</label>
+        <input type="url" id="reelUrl" placeholder="https://...mp4">
+        <label for="reelDesc">Description</label>
+        <input type="text" id="reelDesc" placeholder="Reel caption...">
+        <div class="row" style="margin-top:10px"><button class="btn" onclick="publishReel()">Publish Reel</button></div>
+      </div>
+    </section>
 
-  <div class="card" id="autoCard" style="display:none">
-    <h2>Auto-posting — the agent posts by itself</h2>
-    <p class="muted">The queue below is what the agent publishes on its own (one item per run). Pause stops it immediately. Every auto-post appears in the activity log with its text, time and link.</p>
-    <div class="row">
-      <button class="btn-primary" onclick="genAutoQueue()">Generate topics &amp; queue 3 posts</button>
-      <button class="btn-approve" onclick="runAuto()">Run auto-post now</button>
-      <button class="btn-primary btn-small" onclick="loadAutoQueue()">Refresh queue</button>
-    </div>
-    <div id="autoQueue" style="margin-top:8px"><p class="muted">Loading…</p></div>
-  </div>
+    <!-- ============ 4. POSTS ============ -->
+    <section class="page" id="page-posts">
+      <div class="card">
+        <div class="row between"><div><h2>Posts</h2><p class="sub">Everything on the Page, plus drafts waiting for approval.</p></div><button class="btn ghost sm" onclick="loadPostsTab(currentPostsTab,true)">Refresh</button></div>
+        <div class="tabs" id="postsTabs"></div>
+        <div id="postsBody"><p class="muted">Loading…</p></div>
+      </div>
+    </section>
 
-  <div class="card" id="trendsCard" style="display:none">
-    <h2>Trending in your niche <button class="btn-primary btn-small" onclick="loadTrends()">Check trends</button></h2>
-    <p class="muted">Two labelled sources: <b>your Page data</b> (top posts + comment questions) and <b>web trend</b> (web news in your niche). Meta has no trending API — web trends are never Meta data.</p>
-    <div id="trends"><p class="muted">Tap "Check trends".</p></div>
-  </div>
+    <!-- ============ 5. SCHEDULE ============ -->
+    <section class="page" id="page-schedule">
+      <div class="card">
+        <div class="row between"><div><h2>Scheduled posts</h2><p class="sub">Posts the agent scheduled on Meta — they go live by themselves at the set time.</p></div><button class="btn ghost sm" onclick="loadScheduledPage(true)">Refresh</button></div>
+        <div id="schedList"><p class="muted">Loading…</p></div>
+        <p class="muted">There is no API to cancel a scheduled post — once scheduled it goes live at its time. To stop one, delete it in Business Suite after it publishes, or reject its draft before approving.</p>
+      </div>
+      <div class="card">
+        <h2>Auto-post queue</h2>
+        <p class="sub">What the agent publishes by itself (one item per run). Pause stops it immediately.</p>
+        <div class="row">
+          <button class="btn sm" onclick="genAutoQueue()">Generate topics &amp; queue 3 posts</button>
+          <button class="btn success sm" onclick="runAuto()">Run auto-post now</button>
+          <button class="btn ghost sm" onclick="loadAutoQueue()">Refresh queue</button>
+        </div>
+        <div id="autoQueue" style="margin-top:8px"><p class="muted">Loading…</p></div>
+      </div>
+    </section>
 
-  <div class="card" id="topicsCard" style="display:none">
-    <h2>Topics — what to post next</h2>
-    <p class="muted">From your Page's best posts + what people ask in comments + Gemini. There is no Meta trending feed — nothing here is "trending".</p>
-    <div class="row"><button class="btn-primary btn-small" onclick="loadTopics()">Suggest topics</button></div>
-    <div id="topics" style="margin-top:8px"><p class="muted">Tap "Suggest topics".</p></div>
-    <label>Search a topic (in your own posts &amp; comments)</label>
-    <div class="row">
-      <input type="text" id="topicQ" placeholder="e.g. puppy video">
-      <button class="btn-primary" onclick="searchTopics()">Search</button>
-    </div>
-    <div id="topicSearch" style="margin-top:8px"></div>
-  </div>
+    <!-- ============ 6. COMMENTS & INBOX ============ -->
+    <section class="page" id="page-comments">
+      <div class="card">
+        <h2>Comments — auto-reply</h2>
+        <p class="sub">In FULL-AUTO the agent replies to unanswered comments by itself (short reply, in the commenter's own language). In approval mode it only lists them — reply from here instead. Every auto-reply is in the activity log.</p>
+        <div class="row">
+          <button class="btn sm" onclick="scanComments(false)">Scan &amp; auto-reply</button>
+          <button class="btn ghost sm" onclick="scanComments(true)">List unanswered only</button>
+        </div>
+        <div class="tabs" id="commentTabs" style="margin-top:12px"></div>
+        <div id="commentScan"><p class="muted">Tap "Scan &amp; auto-reply" or "List unanswered only".</p></div>
+      </div>
+      <div class="card">
+        <h2>Messenger inbox</h2>
+        <p class="sub">Metadata only (who + when + unread count) — message content is not opened here.</p>
+        <div id="inboxState"><p class="muted">Not checked yet.</p></div>
+        <div class="row" style="margin-top:10px"><button class="btn ghost sm" onclick="loadMessages()">Check inbox</button></div>
+      </div>
+    </section>
 
-  <div class="card" id="commentsCard" style="display:none">
-    <h2>Comments — auto-reply <button class="btn-primary btn-small" onclick="scanComments(false)">Scan &amp; auto-reply</button> <button class="btn-small" onclick="scanComments(true)">List unanswered only</button></h2>
-    <p class="muted">In FULL-AUTO the agent replies to unanswered comments by itself (short reply, in the commenter's own language). In approval mode it only lists them — reply from the post's Comments button. Every auto-reply is in the activity log with the comment it answered.</p>
-    <div id="commentScan"><p class="muted">Tap "Scan &amp; auto-reply" or "List unanswered only".</p></div>
-  </div>
+    <!-- ============ 7. TRENDS & IDEAS ============ -->
+    <section class="page" id="page-trends">
+      <div class="card">
+        <div class="row between"><div><h2>Trending in your niche</h2><p class="sub">Two labelled sources: <b>your Page data</b> (top posts + comment questions) and <b>web trend</b> (web news in your niche). Meta has no trending API — web trends are never Meta data.</p></div><button class="btn sm" onclick="loadTrends()">Check trends</button></div>
+        <div id="trends"><p class="muted">Tap "Check trends".</p></div>
+      </div>
+      <div class="card">
+        <h2>Topics — what to post next</h2>
+        <p class="sub">From your Page's best posts + what people ask in comments + Gemini. There is no Meta trending feed — nothing here is "trending".</p>
+        <div class="row"><button class="btn sm" onclick="loadTopics()">Suggest topics</button></div>
+        <div id="topics" style="margin-top:8px"><p class="muted">Tap "Suggest topics".</p></div>
+        <label for="topicQ">Search a topic (in your own posts &amp; comments)</label>
+        <div class="row">
+          <input type="text" id="topicQ" placeholder="e.g. Sabr">
+          <button class="btn" onclick="searchTopics()">Search</button>
+        </div>
+        <div id="topicSearch" style="margin-top:8px"></div>
+      </div>
+    </section>
 
-  <div class="card" id="videosCard" style="display:none">
-    <h2>Videos — performance <button class="btn-primary btn-small" onclick="loadVideos()">Refresh</button></h2>
-    <p class="muted">Views &amp; watch time from insights (lifetime per video, all videos — not just the latest posts). The agent reads numbers only — it does not play or watch videos.</p>
-    <div id="videos"><p class="muted">Loading…</p></div>
-  </div>
+    <!-- ============ 8. ANALYTICS ============ -->
+    <section class="page" id="page-analytics">
+      <div class="card">
+        <div class="row between"><div><h2>Analytics — reach &amp; engagement</h2><p class="sub" id="anScope">Latest 10 posts — same window as Page status.</p></div><button class="btn ghost sm" onclick="loadAnalytics(true)">Refresh</button></div>
+        <div class="metrics" id="anMetrics" style="grid-template-columns:repeat(2,1fr)"></div>
+        <h2 style="margin-top:6px">Top posts</h2>
+        <div id="anTop"><p class="muted">Loading…</p></div>
+        <h2 style="margin-top:16px">Page insights (Meta)</h2>
+        <div id="anInsights"><p class="muted">Loading…</p></div>
+      </div>
+      <div class="card">
+        <div class="row between"><div><h2>Videos — performance</h2><p class="sub">Views &amp; watch time from insights (lifetime per video). The agent reads numbers only — it does not play videos.</p></div><button class="btn ghost sm" onclick="loadVideos()">Refresh</button></div>
+        <div id="videos"><p class="muted">Loading…</p></div>
+      </div>
+    </section>
 
-  <div class="card" id="messagesCard" style="display:none">
-    <h2>Messages <button class="btn-primary btn-small" onclick="loadMessages()">Refresh</button></h2>
-    <p class="muted">Metadata only (who + when + unread count) — message content is not opened here.</p>
-    <div id="messages"><p class="muted">Loading…</p></div>
-  </div>
+    <!-- ============ 9. ACTIVITY HISTORY ============ -->
+    <section class="page" id="page-activity">
+      <div class="card">
+        <div class="row between"><div><h2>Activity history</h2><p class="sub">Every action the agent took — since the last deploy (the log lives in the server's memory and resets on redeploy).</p></div><button class="btn ghost sm" onclick="loadAudit(true)">Refresh</button></div>
+        <div class="tabs" id="auditTabs"></div>
+        <div id="audit"><p class="muted">Loading…</p></div>
+      </div>
+    </section>
 
-  <div class="card" id="reelsCard" style="display:none">
-    <h2>Reels — publish (experimental)</h2>
-    <p class="muted">Reels go up via the API but cannot be read, edited or deleted afterwards. 9:16 video, 3–90 seconds, public video URL.</p>
-    <label>Video URL</label>
-    <input type="text" id="reelUrl" placeholder="https://...mp4">
-    <label>Description</label>
-    <input type="text" id="reelDesc" placeholder="Reel caption...">
-    <div class="row" style="margin-top:10px"><button class="btn-primary" onclick="publishReel()">Publish Reel</button></div>
-  </div>
+    <!-- ============ 10. SETTINGS ============ -->
+    <section class="page" id="page-settings">
+      <div class="card">
+        <h2>Facebook connection</h2>
+        <p class="sub">Live connection state — no tokens or secrets are ever shown here.</p>
+        <div id="setConn"><p class="muted">Loading…</p></div>
+        <div class="row" style="margin-top:10px">
+          <button class="btn ghost sm" onclick="checkPage()">Check Page connection</button>
+          <span id="setPageInfo" class="muted"></span>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Webhooks — instant comment replies</h2>
+        <p class="sub">The Page feed is subscribed. Note: while the Meta app is Unpublished, Meta sends only test webhooks — real comment events do not arrive. Comment replies work by scan ("Scan &amp; auto-reply") until the app is published after Meta review.</p>
+        <div id="webhookState"><p class="muted">Loading…</p></div>
+        <div class="row" style="margin-top:10px"><button class="btn ghost sm" onclick="loadWebhookStatus()">Check webhook status</button><button class="btn ghost sm" onclick="subscribeWebhook()">Subscribe Page feed</button></div>
+      </div>
+      <div class="card">
+        <h2>AI configuration</h2>
+        <div id="setAI"><p class="muted">Loading…</p></div>
+        <div class="row" style="margin-top:10px"><button class="btn ghost sm" onclick="testAI()">Test AI (generate a title)</button><span id="aiTestOut" class="muted"></span></div>
+      </div>
+      <div class="card">
+        <h2>Automation settings</h2>
+        <p class="sub">Owner Page runs FULL-AUTO. Client Pages stay approval-first.</p>
+        <div id="setAuto"></div>
+      </div>
+      <div class="card">
+        <h2>Posting preferences</h2>
+        <div class="setting-row"><div><div class="t">Schedule window</div><div class="d">Posts can be scheduled 10 minutes to 29 days ahead (Meta's window).</div></div><span class="badge gray">10 min – 29 days</span></div>
+        <div class="setting-row"><div><div class="t">Bulk delete protection</div><div class="d">Today's posts are never included in a bulk delete — they are the submission proof. The agent always lists posts and asks "Haan" first.</div></div><span class="badge green">Always on</span></div>
+        <div class="setting-row"><div><div class="t">Delete confirmation</div><div class="d">Every delete asks for confirmation first and names the post.</div></div><span class="badge green">Always on</span></div>
+      </div>
+      <div class="card">
+        <h2>Account / system info</h2>
+        <div id="setSys"><p class="muted">Loading…</p></div>
+      </div>
+    </section>
 
-  <div class="card" id="scheduledCard" style="display:none">
-    <h2>Scheduled posts <button class="btn-primary btn-small" onclick="loadScheduled()">Refresh</button></h2>
-    <p class="muted">Posts the agent scheduled on Meta — they go live by themselves at the set time.</p>
-    <div id="scheduledPosts"><p class="muted">Loading…</p></div>
-  </div>
+  </main>
 
-  <div class="card" id="postsCard" style="display:none">
-    <h2>Page posts <button class="btn-primary btn-small" onclick="loadPosts()">Refresh</button></h2>
-    <div id="posts"><p class="muted">Loading…</p></div>
-  </div>
+  <!-- Mobile bottom nav -->
+  <nav class="bottomnav" id="bottomNav"></nav>
+  <div class="scrim" id="scrim" onclick="closeSheet()"></div>
+  <div class="sheet" id="menuSheet"><div class="grab"></div><div id="sheetNav"></div></div>
+  <div class="toast" id="toast"></div>
+</div>
 
-  <div class="card" id="insightsCard" style="display:none">
-    <h2>Analyze — reach &amp; engagement <button class="btn-primary btn-small" onclick="loadInsights()">Refresh</button></h2>
-    <div id="insights"><p class="muted">Loading…</p></div>
-  </div>
-
-  <div class="card" id="auditCard" style="display:none">
-    <h2>Activity log</h2>
-    <div id="audit"><p class="muted">Loading…</p></div>
-  </div>
-</main>
 <script>
-  let token = sessionStorage.getItem('fb_admin_token') || '';
-  let pageConnected = false;
+/* ================= Core: token, api, toast, nav ================= */
+let token = sessionStorage.getItem('fb_admin_token') || '';
+let pageConnected = false;
+let curMode = 'auto', curPaused = false, agentOn = true;
+let healthCache = null, statusCache = null;
+let loadedPages = {};
+let currentPostsTab = 'all', postsCache = [], schedCache = [], draftsCache = [];
+let auditCache = [], auditFilter = 'all';
+let lastScan = null, commentFilter = 'all';
 
-  function show(id, on) { document.getElementById(id).style.display = on ? '' : 'none'; }
-  function setMsg(t, ok) { const m = document.getElementById('msg'); m.textContent = t; m.className = ok ? 'ok' : 'err'; }
+const ICONS = {
+  grid:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',
+  chat:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-8 8H4l2-3a8 8 0 1 1 15-5z"/></svg>',
+  pen:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
+  list:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>',
+  clock:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  inbox:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.7 4H7.3a2 2 0 0 0-1.8 1.1z"/></svg>',
+  trend:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>',
+  chart:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="4" y1="20" x2="20" y2="20"/><line x1="7" y1="20" x2="7" y2="12"/><line x1="12" y1="20" x2="12" y2="6"/><line x1="17" y1="20" x2="17" y2="9"/></svg>',
+  history:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><polyline points="3 4 3 9 8 9"/><path d="M12 7v5l3 2"/></svg>',
+  sliders:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><circle cx="9" cy="7" r="2.2"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="15" cy="17" r="2.2"/></svg>'
+};
+const PAGES = [
+  { id:'overview', label:'Overview', sub:'Your Page at a glance', icon:'grid' },
+  { id:'agent', label:'AI Agent', sub:'Talk to the agent — it does the work', icon:'chat' },
+  { id:'create', label:'Create Post', sub:'Composer — AI title, preview, publish', icon:'pen' },
+  { id:'posts', label:'Posts', sub:'Page posts, scheduled & drafts', icon:'list' },
+  { id:'schedule', label:'Schedule', sub:'Scheduled posts & auto-post queue', icon:'clock' },
+  { id:'comments', label:'Comments & Inbox', sub:'Comments, replies & Messenger', icon:'inbox' },
+  { id:'trends', label:'Trends & Ideas', sub:'What to post next', icon:'trend' },
+  { id:'analytics', label:'Analytics', sub:'Reach, engagement & videos', icon:'chart' },
+  { id:'activity', label:'Activity History', sub:'Everything the agent did', icon:'history' },
+  { id:'settings', label:'Settings', sub:'Connection, AI & automation', icon:'sliders' }
+];
+const PAGE_LOADERS = {
+  overview: () => loadOverview(false),
+  agent: () => { loadAgentPage(); },
+  create: () => {},
+  posts: () => loadPostsTab(currentPostsTab, false),
+  schedule: () => loadScheduledPage(false),
+  comments: () => { renderCommentTabs(); loadMessages(); },
+  trends: () => {},
+  analytics: () => loadAnalytics(false),
+  activity: () => loadAudit(false),
+  settings: () => loadSettingsPage()
+};
 
-  let lastApiError = '';
-  async function api(path, opts) {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 50000);
-    try {
-      const res = await fetch(path, Object.assign({ headers: { 'x-admin-token': token, 'Content-Type': 'application/json' }, signal: ctrl.signal }, opts || {}));
-      const data = await res.json().catch(() => ({}));
-      if (res.status === 401) { lastApiError = 'Wrong admin token. Try again.'; setMsg(lastApiError); return null; }
-      if (!res.ok && !data.ok) {
-        const raw = (data.detail || data.error || 'Error') + '';
-        const friendly = /429/.test(raw) ? 'Gemini ka quota khatam ho gaya hai — thodi der baad phir try karo.' : (data.reply || raw);
-        lastApiError = friendly; setMsg(friendly); return null;
-      }
-      lastApiError = '';
-      return data;
-    } catch (e) {
-      lastApiError = e && e.name === 'AbortError' ? 'Server se jawab nahi aaya (time out) — phir try karo.' : 'Server se rabta nahi ho raha — internet check karo aur phir try karo.';
-      setMsg(lastApiError);
-      return null;
-    } finally { clearTimeout(timer); }
-  }
+function esc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function fmtTime(t) { try { return new Date(t).toLocaleString('en-PK', { timeZone: 'Asia/Karachi' }); } catch (e) { return String(t || ''); } }
+function fmtDate(t) { try { return new Date(t).toLocaleString('en-PK', { timeZone: 'Asia/Karachi', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }); } catch (e) { return String(t || ''); } }
 
-  function saveToken() {
-    token = document.getElementById('token').value.trim();
-    if (!token) { setMsg('Enter the admin token first.'); return; }
-    sessionStorage.setItem('fb_admin_token', token);
-    setMsg('', true);
-    show('loginCard', false);
-    ['statusCard','pageStatusCard','chatCard','composeCard','draftsCard','autoCard','scheduledCard','trendsCard','topicsCard','commentsCard','videosCard','messagesCard','reelsCard','postsCard','insightsCard','auditCard'].forEach(id => show(id, true));
-    loadStatus(); loadPageStatus(); loadChatHistory(); loadDrafts(); loadScheduled(); loadPosts(); loadInsights(); loadAudit(); loadAutoQueue(); loadVideos(); loadMessages();
-  }
+let toastTimer = null;
+function setMsg(t, ok) {
+  if (!t) return;
+  const el = document.getElementById('toast');
+  el.textContent = t;
+  el.className = 'toast show ' + (ok ? 'ok' : 'err');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.className = 'toast'; }, 6000);
+}
 
-  async function loadStatus() {
-    const res = await fetch('/health'); const h = await res.json();
-    const c = h.configured || {};
-    document.getElementById('statusGrid').innerHTML =
-      '<div>Mode: <b>' + (h.mode === 'full-auto' ? 'FULL-AUTO' : 'approval-first') + '</b></div><div>Agent: <b>' + (h.agentEnabled ? 'ON' : 'OFF') + '</b></div>' +'<div>Auto-paused: <b class="' + (h.autoPaused ? 'err' : 'ok') + '">' + (h.autoPaused ? 'YES — paused' : 'no') + '</b></div>' +'<div>Auto queue: <b>' + (h.counts.autoQueued || 0) + ' queued</b></div>' +
-      '<div>Facebook: <b class="' + (c.facebook ? 'ok' : 'err') + '">' + (c.facebook ? 'connected' : 'NOT connected') + '</b></div>' +
-      '<div>Gemini captions: <b class="' + (c.gemini ? 'ok' : 'err') + '">' + (c.gemini ? 'ready' : 'not set') + '</b></div>' +
-      '<div>Pending drafts: <b>' + (h.counts.pendingDrafts || 0) + '</b></div>' +
-      '<div>Agent posts: <b>' + (h.counts.agentPosts || 0) + '</b></div>';
-  }
-
-  async function checkPage() {
-    const el = document.getElementById('pageInfo'); el.textContent = 'Checking…';
-    const d = await api('/api/page');
-    if (!d) { el.textContent = ''; return; }
-    pageConnected = true;
-    el.innerHTML = '<span class="ok">Connected: <b>' + esc(d.page.name) + '</b> — ' + (d.page.fan_count || 0) + ' followers</span>';
-  }
-
-  async function genTitleDesc() {
-    const brief = document.getElementById('brief').value.trim();
-    const st = document.getElementById('titleStatus');
-    if (!brief) { if (st) st.textContent = 'Pehle upar post idea likho.'; return; }
-    if (st) st.textContent = 'Likha ja raha hai… (thoda wait karo)';
-    setMsg('Writing title + description…', true);
-    const d = await api('/api/titles', { method: 'POST', body: JSON.stringify({ brief }) });
-    if (!d) { if (st) st.textContent = 'Nahi bana — upar error likha hai. Dobara try karo.'; return; }
-    document.getElementById('postTitle').value = d.title || '';
-    document.getElementById('message').value = d.description || '';
-    if (st) st.textContent = 'Title + description tayyar hai — neeche edit karo, phir draft save karo.';
-    setMsg('Title + description ready — edit them, then save as draft.', true);
-  }
-
-  async function loadPageStatus() {
-    const el = document.getElementById('pageStatus'); el.innerHTML = '<p class="muted">Reading the Page…</p>';
-    const d = await api('/api/status');
-    if (!d) { el.innerHTML = '<p class="muted">Page not connected yet — wire the Page token in Vercel env vars first.</p>'; return; }
-    const t = d.totals || {}, s = d.summary || {};
-    let html = '<div class="status-grid">' +
-      '<div>Page: <b>' + esc(d.page.name || '') + '</b> (' + (d.page.fan_count || 0) + ' followers)</div>' +
-      '<div>Posts (latest 10): <b>' + (t.posts || 0) + '</b></div>' +
-      '<div>Engagement: <b>' + (t.engagement || 0) + '</b> (likes ' + (t.likes || 0) + ' · comments ' + (t.comments || 0) + ' · shares ' + (t.shares || 0) + ')</div>' +
-      '<div>Views: <b>' + (t.views || 0) + '</b> · Clicks: <b>' + (t.clicks || 0) + '</b></div>' +
-      '<div>Unanswered comments: <b>' + (d.unansweredComments || 0) + '</b></div>' +
-      '<div>Mode: <b>' + esc(d.mode || '') + '</b>' + (d.autoPaused ? ' (paused)' : '') + '</div></div>';
-    html += '<p><b>What is performing:</b> ' + esc(s.verdict || '—') + '</p>';
-    if (s.bestPost) html += '<p class="ok">Best post: ' + esc(s.bestPost.message || '') + ' (' + (s.bestPost.engagement ? s.bestPost.engagement.total : 0) + ' engagement)</p>';
-    if (s.worstPost) html += '<p class="muted">Weakest post: ' + esc(s.worstPost.message || '') + ' (' + (s.worstPost.engagement ? s.worstPost.engagement.total : 0) + ' engagement)</p>';
-    html += '<p>' + esc(s.commentsNeedReply || '') + '</p>';
-    html += '<b>Latest posts:</b>' + ((d.latestPosts || []).length ? d.latestPosts.map(p =>
-      '<div class="item"><div class="msg">' + esc((p.message || '(no text)').slice(0, 140)) + '</div><div class="eng">👍 <b>' + (p.engagement ? p.engagement.reactions : 0) + '</b> 💬 <b>' + (p.engagement ? p.engagement.comments : 0) + '</b> ↗ <b>' + (p.engagement ? p.engagement.shares : 0) + '</b>' +
-      (p.permalink_url ? ' &nbsp; <a href="' + esc(p.permalink_url) + '" target="_blank" rel="noopener">View</a>' : '') + '</div></div>'
-    ).join('') : '<p class="muted">No posts yet.</p>');
-    html += '<b>Recent comments:</b>' + ((d.recentComments || []).length ? d.recentComments.map(c =>
-      '<div class="comment"><b>' + esc((c.from && c.from.name) || 'Someone') + ':</b> ' + esc(c.message || '') + '</div>'
-    ).join('') : '<p class="muted">No recent comments.</p>');
-    el.innerHTML = html;
-  }
-
-  async function loadTrends() {
-    const el = document.getElementById('trends'); el.innerHTML = '<p class="muted">Searching…</p>';
-    const d = await api('/api/trends');
-    if (!d) { el.innerHTML = '<p class="muted">Could not load trends.</p>'; return; }
-    let html = '<p class="muted">Niche: <b>' + esc(d.niche || '') + '</b> — ' + esc(d.note || '') + '</p>';
-    html += '<b>From your Page data:</b>' + ((d.pageTopics || []).length ? d.pageTopics.map(t =>
-      '<div class="item"><b>' + esc(t.topic) + '</b> <span class="badge">your Page data</span>' +
-      (t.engagement ? ' <span class="eng">' + t.engagement + ' engagement</span>' : '') +
-      ' <button class="btn-primary btn-small" onclick="queueTopic(this)" data-topic="' + esc(t.topic) + '">Queue this topic</button></div>'
-    ).join('') : '<p class="muted">No Page topics yet.</p>');
-    if ((d.questions || []).length) html += '<b>Audience questions (from comments):</b>' + d.questions.map(q =>
-      '<div class="item">' + esc(q.topic) + ' <span class="badge">your Page data — comment question</span></div>'
-    ).join('');
-    html += '<b>Web trends (news in your niche):</b><p class="muted">' + esc(d.webNote || '') + '</p>' + ((d.webTrends || []).length ? d.webTrends.map(w =>
-      '<div class="item">' + (w.link ? '<a href="' + esc(w.link) + '" target="_blank" rel="noopener">' + esc(w.title) + '</a>' : esc(w.title)) +
-      ' <span class="badge">web trend</span>' + (w.publishedAt ? ' <span class="muted">' + esc(w.publishedAt) + '</span>' : '') +
-      ' <button class="btn-primary btn-small" onclick="queueTopic(this)" data-topic="' + esc(w.title) + '">Queue this topic</button></div>'
-    ).join('') : '<p class="muted">No web trends found right now.</p>');
-    el.innerHTML = html;
-  }
-
-  async function scanComments(dryRun) {
-    const el = document.getElementById('commentScan'); el.innerHTML = '<p class="muted">Scanning comments…</p>';
-    const d = await api('/api/comments/scan', { method: 'POST', body: JSON.stringify({ dryRun: !!dryRun }) });
-    if (!d) { el.innerHTML = '<p class="muted">Scan failed.</p>'; return; }
-    let html = '<p class="muted">' + esc(d.note || '') + '</p>';
-    if ((d.replied || []).length) html += '<b>Auto-replied (' + d.replied.length + '):</b>' + d.replied.map(r =>
-      '<div class="item"><b>Comment:</b> ' + esc(r.comment) + '<br><b>Reply:</b> ' + esc(r.reply) + '</div>'
-    ).join('');
-    if ((d.skipped || []).length) html += '<p class="err">Skipped ' + d.skipped.length + ' (see activity log).</p>';
-    if (!dryRun && d.autoReply === false) {
-      html += '<b>Unanswered comments (' + (d.unanswered || []).length + '):</b>' + ((d.unanswered || []).length ? d.unanswered.map(c =>
-        '<div class="item"><b>' + esc((c.from && c.from.name) || 'Someone') + ':</b> ' + esc(c.message || '') +
-        ' <button class="btn-primary btn-small" onclick="replyComment(\'' + c.id + '\',\'' + c.postId + '\')">Reply</button></div>'
-      ).join('') : '<p class="muted">None — all caught up.</p>');
+let lastApiError = '';
+async function api(path, opts) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 50000);
+  try {
+    const res = await fetch(path, Object.assign({ headers: { 'x-admin-token': token, 'Content-Type': 'application/json' }, signal: ctrl.signal }, opts || {}));
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) { lastApiError = 'Wrong admin token. Try again.'; setMsg(lastApiError); return null; }
+    if (!res.ok && !data.ok) {
+      const raw = (data.detail || data.error || 'Error') + '';
+      const friendly = /429/.test(raw) ? 'Gemini ka quota khatam ho gaya hai — thodi der baad phir try karo.' : (data.reply || raw);
+      lastApiError = friendly; setMsg(friendly); return null;
     }
-    if (dryRun && (d.unanswered || []).length) {
-      html += '<b>Unanswered comments (' + d.unanswered.length + '):</b>' + d.unanswered.map(c =>
-        '<div class="item"><b>' + esc((c.from && c.from.name) || 'Someone') + ':</b> ' + esc(c.message || '') +
-        ' <button class="btn-primary btn-small" onclick="replyComment(\'' + c.id + '\',\'' + c.postId + '\')">Reply</button></div>'
-      ).join('');
-    }
-    el.innerHTML = html;
-    loadAudit();
+    lastApiError = '';
+    return data;
+  } catch (e) {
+    lastApiError = e && e.name === 'AbortError' ? 'Server se jawab nahi aaya (time out) — phir try karo.' : 'Server se rabta nahi ho raha — internet check karo aur phir try karo.';
+    setMsg(lastApiError);
+    return null;
+  } finally { clearTimeout(timer); }
+}
+
+/* ---------- Navigation ---------- */
+function buildNav() {
+  document.getElementById('sideNav').innerHTML = PAGES.map(p =>
+    '<button data-page="' + p.id + '" onclick="nav(\'' + p.id + '\')">' + ICONS[p.icon] + '<span>' + p.label + '</span></button>'
+  ).join('');
+  const bottom = ['overview','agent','create','posts'];
+  document.getElementById('bottomNav').innerHTML = bottom.map(id => {
+    const p = PAGES.find(x => x.id === id);
+    return '<button data-page="' + id + '" onclick="nav(\'' + id + '\')">' + ICONS[p.icon] + '<span>' + p.label + '</span></button>';
+  }).join('') + '<button onclick="openSheet()">' + ICONS['list'] + '<span>Menu</span></button>';
+  document.getElementById('sheetNav').innerHTML = PAGES.map(p =>
+    '<button onclick="nav(\'' + p.id + '\')">' + ICONS[p.icon] + '<span>' + p.label + '</span></button>'
+  ).join('');
+}
+function openSheet() { document.getElementById('menuSheet').classList.add('open'); document.getElementById('scrim').classList.add('open'); }
+function closeSheet() { document.getElementById('menuSheet').classList.remove('open'); document.getElementById('scrim').classList.remove('open'); }
+function nav(id) {
+  closeSheet();
+  document.querySelectorAll('.page').forEach(s => s.classList.remove('active'));
+  const sec = document.getElementById('page-' + id);
+  if (sec) sec.classList.add('active');
+  const p = PAGES.find(x => x.id === id) || PAGES[0];
+  document.getElementById('topTitle').textContent = p.label;
+  document.getElementById('topSub').textContent = p.sub;
+  document.querySelectorAll('[data-page]').forEach(b => b.classList.toggle('active', b.getAttribute('data-page') === id));
+  window.scrollTo({ top: 0 });
+  if (!loadedPages[id]) { loadedPages[id] = true; (PAGE_LOADERS[id] || (() => {}))(); }
+}
+
+/* ---------- Login ---------- */
+function saveToken() {
+  token = document.getElementById('token').value.trim();
+  if (!token) { setMsg('Enter the admin password first.'); return; }
+  sessionStorage.setItem('fb_admin_token', token);
+  document.getElementById('loginView').style.display = 'none';
+  document.getElementById('app').classList.add('on');
+  buildNav();
+  buildChatChips();
+  renderPostsTabs();
+  renderAuditTabs();
+  loadChatHistory();
+  loadHealth();
+  loadSettingsUI();
+  nav('overview');
+}
+
+/* ---------- Health / connection ---------- */
+async function loadHealth() {
+  let h;
+  try { const res = await fetch('/health'); h = await res.json(); } catch (e) { h = null; }
+  if (!h || !h.ok) {
+    document.getElementById('connBadge').textContent = '● Server unreachable';
+    document.getElementById('connBadge').className = 'badge red';
+    document.getElementById('sideConn').innerHTML = '<span class="dot r"></span>Server unreachable';
+    return;
   }
-
-  async function saveDraft() {
-    const title = document.getElementById('postTitle').value.trim();
-    const description = document.getElementById('message').value.trim();
-    if (!title && !description) { setMsg('Write a title + description first.'); return; }
-    const photoUrl = document.getElementById('photoUrl').value.trim();
-    const schedRaw = document.getElementById('schedTime').value;
-    const scheduledTime = schedRaw ? new Date(schedRaw).toISOString() : null;
-    const d = await api('/api/drafts', { method: 'POST', body: JSON.stringify({ title, description, photoUrl, scheduledTime, brief: document.getElementById('brief').value.trim() }) });
-    if (!d) return;
-    document.getElementById('postTitle').value = ''; document.getElementById('message').value = ''; document.getElementById('photoUrl').value = ''; document.getElementById('schedTime').value = '';
-    setMsg('Draft saved. Approve it below to publish.', true);
-    loadDrafts(); loadAudit();
+  healthCache = h;
+  const c = h.configured || {};
+  const conn = c.facebook && c.pageToken;
+  const cb = document.getElementById('connBadge');
+  cb.textContent = conn ? '● Connected' : '● Not connected';
+  cb.className = 'badge ' + (conn ? 'green' : 'red');
+  document.getElementById('sideConn').innerHTML = conn
+    ? '<span class="dot g"></span>Connected — ' + esc(h.page || 'Entertaiment Hub')
+    : '<span class="dot r"></span>Not connected — Page token missing';
+  updateAgentBadges();
+}
+function updateAgentBadges() {
+  const on = agentOn && !curPaused;
+  const ab = document.getElementById('agentBadge');
+  ab.textContent = !agentOn ? 'Agent OFF' : (curPaused ? 'Agent PAUSED' : (curMode === 'auto' ? 'Agent ON · FULL-AUTO' : 'Agent ON · approval-first'));
+  ab.className = 'badge ' + (!agentOn || curPaused ? 'amber' : 'navy');
+  document.getElementById('sideAgent').innerHTML = '<span class="dot ' + (!agentOn ? 'r' : curPaused ? 'a' : 'g') + '"></span>Agent: ' + (!agentOn ? 'OFF' : curPaused ? 'paused' : 'ON');
+  document.getElementById('sideMode').textContent = 'Mode: ' + (curMode === 'auto' ? 'FULL-AUTO' : 'approval-first') + (curPaused ? ' (paused)' : '');
+  const csb = document.getElementById('chatStatusBadge');
+  if (csb) {
+    csb.textContent = 'Agent: ' + (!agentOn ? 'OFF' : curPaused ? 'PAUSED' : curMode === 'auto' ? 'FULL-AUTO · ON' : 'approval-first · ON');
+    csb.className = 'badge ' + (!agentOn || curPaused ? 'amber' : 'navy');
   }
+  const csn = document.getElementById('chatStatusNote');
+  if (csn) csn.textContent = !agentOn ? 'Agent band hai — pehle Settings se on karo.' : curPaused ? 'Auto-posting pause hai — Resume se phir shuru hogi.' : '';
+}
+async function loadSettingsUI() {
+  const d = await api('/api/settings');
+  if (!d) return;
+  curMode = d.mode || d.settings.mode; curPaused = d.autoPaused !== undefined ? d.autoPaused : d.settings.autoPaused;
+  agentOn = d.settings.agentEnabled !== false;
+  updateAgentBadges();
+  renderSettingsAuto();
+}
+async function checkPage() {
+  const el = document.getElementById('setPageInfo'); if (el) el.textContent = 'Checking…';
+  const d = await api('/api/page');
+  if (!d) { if (el) el.textContent = ''; return; }
+  pageConnected = true;
+  if (el) el.innerHTML = '<span class="ok">Connected: <b>' + esc(d.page.name) + '</b> — ' + (d.page.fan_count || 0) + ' followers</span>';
+  document.getElementById('sideFollowers').textContent = (d.page.fan_count || 0).toLocaleString() + ' followers';
+  const ov = document.getElementById('ovPageLine');
+  if (ov) ov.textContent = d.page.name + ' · ' + (d.page.fan_count || 0).toLocaleString() + ' followers · ' + (d.page.category || 'Education');
+}
+async function setMode(m) {
+  const d = await api('/api/settings', { method: 'POST', body: JSON.stringify({ mode: m }) });
+  if (!d) return;
+  setMsg('Mode: ' + (m === 'auto' ? 'FULL-AUTO' : 'approval-first') + '.', true);
+  loadSettingsUI(); loadHealth();
+}
+async function setAgentEnabled(on) {
+  const d = await api('/api/settings', { method: 'POST', body: JSON.stringify({ agentEnabled: on }) });
+  if (!d) return;
+  setMsg(on ? 'Agent ON ho gaya.' : 'Agent OFF ho gaya — kuch post nahi hoga.', true);
+  loadSettingsUI(); loadHealth();
+}
+async function togglePause() {
+  const d = await api('/api/settings', { method: 'POST', body: JSON.stringify({ autoPaused: !curPaused }) });
+  if (!d) return;
+  setMsg(d.autoPaused ? 'Auto-posting PAUSED.' : 'Auto-posting resumed.', true);
+  loadSettingsUI(); loadHealth(); loadAutoQueue();
+}
+function renderSettingsAuto() {
+  const el = document.getElementById('setAuto');
+  if (!el) return;
+  el.innerHTML =
+    '<div class="setting-row"><div><div class="t">AI Agent on/off</div><div class="d">Master switch — OFF ho to agent kuch publish ya reply nahi karega.</div></div>' +
+    '<label class="switch"><input type="checkbox" ' + (agentOn ? 'checked' : '') + ' onchange="setAgentEnabled(this.checked)"><span class="sl"></span></label></div>' +
+    '<div class="setting-row"><div><div class="t">Mode</div><div class="d">Owner Page: FULL-AUTO (agent khud post karta hai). Client Pages: approval-first.</div></div>' +
+    '<div class="row"><button class="btn sm ' + (curMode === 'auto' ? '' : 'ghost') + '" onclick="setMode(\'auto\')">Full-auto</button>' +
+    '<button class="btn sm ' + (curMode === 'approval' ? '' : 'ghost') + '" onclick="setMode(\'approval\')">Approval-first</button></div></div>' +
+    '<div class="setting-row"><div><div class="t">Kill switch — pause auto-posting</div><div class="d">Turant rok deta hai, mode change kiye baghair. Resume se phir shuru.</div></div>' +
+    '<button class="btn sm ' + (curPaused ? 'success' : 'danger') + '" onclick="togglePause()">' + (curPaused ? 'Resume auto-posting' : 'Pause auto-posting') + '</button></div>';
+}
 
-  // Photo upload from the phone: read the chosen file as a data URL and
-  // POST it to /api/upload/photo (the server forwards the bytes to Meta).
-  async function uploadPhotoPost() {
-    const file = document.getElementById('photoFile').files[0];
-    if (!file) { setMsg('Pehle photo chuno.'); return; }
-    if (file.size > 8 * 1024 * 1024) { setMsg('Photo 8 MB se bari hai — chhoti photo chuno.'); return; }
-    const title = document.getElementById('postTitle').value.trim();
-    const description = document.getElementById('message').value.trim();
-    if (!title && !description) { setMsg('Pehle title + description likho (ya Generate karo).'); return; }
-    setMsg('Photo upload ho rahi hai…');
-    let dataUrl;
-    try {
-      dataUrl = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
-        reader.onerror = () => reject(new Error('read failed'));
-        reader.readAsDataURL(file);
-      });
-    } catch (e) { setMsg('Photo parh nahi saki — dobara chuno.'); return; }
-    const d = await api('/api/upload/photo', { method: 'POST', body: JSON.stringify({ title, description, imageData: dataUrl, filename: file.name }) });
-    if (!d) return;
-    document.getElementById('photoFile').value = '';
-    setMsg('Photo post live ho gayi: ' + (d.permalink || ''), true);
-    loadPosts(); loadAudit();
+/* ---------- Overview ---------- */
+function metricCard(label, value, note) {
+  return '<div class="metric"><div class="lbl">' + label + '</div><div class="val">' + value + '</div><div class="note">' + note + '</div></div>';
+}
+async function loadOverview(force) {
+  const box = document.getElementById('ovMetrics');
+  const [st, sched, drafts, audit, posts] = await Promise.all([
+    api('/api/status'), api('/api/posts/scheduled'), api('/api/drafts'), api('/api/audit'), api('/api/posts?limit=25')
+  ]);
+  if (st) {
+    statusCache = st;
+    document.getElementById('ovPageName').textContent = st.page.name || 'Entertaiment Hub';
+    document.getElementById('ovPageLine').textContent = (st.page.name || '') + ' · ' + (st.page.fan_count || 0).toLocaleString() + ' followers · ' + (st.niche || '');
+    document.getElementById('sideFollowers').textContent = (st.page.fan_count || 0).toLocaleString() + ' followers';
+    document.getElementById('ovVerdict').textContent = (st.summary && st.summary.verdict) || '';
+    const s = st.summary || {};
+    document.getElementById('ovBest').innerHTML =
+      (s.bestPost ? '<p><b>Best:</b> ' + esc(s.bestPost.message || '') + ' — <b>' + (s.bestPost.engagement ? s.bestPost.engagement.total : 0) + '</b> engagement</p>' : '<p class="muted">No best post yet.</p>') +
+      (s.worstPost ? '<p class="muted"><b>Weakest:</b> ' + esc(s.worstPost.message || '') + ' — <b>' + (s.worstPost.engagement ? s.worstPost.engagement.total : 0) + '</b> engagement</p>' : '') +
+      '<p class="muted">' + esc(s.commentsNeedReply || '') + '</p>';
+    document.getElementById('ovBadges').innerHTML =
+      '<span class="badge green">● Facebook connected</span>' +
+      '<span class="badge navy">' + (st.mode === 'auto' ? 'FULL-AUTO' : 'approval-first') + (st.autoPaused ? ' · PAUSED' : '') + '</span>' +
+      '<span class="badge gray">Niche: ' + esc(st.niche || 'entertainment') + '</span>';
   }
-
-  // Video upload from the phone: send the file as multipart/form-data
-  // (multer parses it on the server). No Content-Type header — the browser
-  // sets the multipart boundary itself.
-  async function uploadVideoPost() {
-    const file = document.getElementById('videoFile').files[0];
-    if (!file) { setMsg('Pehle video chuno.'); return; }
-    if (file.size > 50 * 1024 * 1024) { setMsg('Video 50 MB se bari hai — chhoti video chuno.'); return; }
-    const title = document.getElementById('postTitle').value.trim();
-    const description = document.getElementById('message').value.trim();
-    if (!title && !description) { setMsg('Pehle title + description likho (ya Generate karo).'); return; }
-    setMsg('Video upload ho rahi hai — thoda waqt lagega…');
-    const form = new FormData();
-    form.append('video', file);
-    form.append('title', title);
-    form.append('description', description);
-    let res;
-    try {
-      res = await fetch('/api/upload/video', { method: 'POST', headers: { 'x-admin-token': token }, body: form });
-    } catch (e) { setMsg('Upload nahi hui — internet check karo aur dobara try karo.'); return; }
-    const d = await res.json().catch(() => ({}));
-    if (res.status === 401) { setMsg('Wrong admin token. Try again.'); return; }
-    if (!res.ok) { setMsg((d.detail || d.error || 'Error') + ''); return; }
-    document.getElementById('videoFile').value = '';
-    setMsg('Video post live ho gayi: ' + (d.permalink || ''), true);
-    loadPosts(); loadVideos(); loadAudit();
+  const todayPKT = new Date(Date.now() + 5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const toPKTDate = (iso) => { try { return new Date(new Date(iso).getTime() + 5 * 60 * 60 * 1000).toISOString().slice(0, 10); } catch (e) { return ''; } };
+  const postsToday = posts && posts.posts ? posts.posts.filter(p => toPKTDate(p.created_time) === todayPKT).length : null;
+  const schedCount = sched ? (sched.posts || []).length : null;
+  const pendingDrafts = drafts ? drafts.drafts.filter(x => x.status === 'pending').length : null;
+  const repliesSent = audit ? audit.audit.filter(a => a.action === 'comment_replied' || a.action === 'comment_auto_replied').length : null;
+  const autoQueued = healthCache && healthCache.counts ? healthCache.counts.autoQueued : null;
+  const t = st ? st.totals || {} : {};
+  const latestAudit = audit && audit.audit.length ? [...audit.audit].sort((a, b) => new Date(b.at) - new Date(a.at))[0] : null;
+  box.innerHTML =
+    metricCard('Posts today', postsToday == null ? '—' : postsToday, 'From the latest 25 Page posts') +
+    metricCard('Engagement', st ? (t.engagement || 0) : '—', 'Latest 10 posts') +
+    metricCard('Views', st ? (t.views || 0) : '—', 'Latest 10 posts') +
+    metricCard('Unanswered comments', st ? (st.unansweredComments || 0) : '—', 'Recent comments waiting') +
+    metricCard('Scheduled posts', schedCount == null ? '—' : schedCount, 'Go live by themselves') +
+    metricCard('Pending drafts', pendingDrafts == null ? '—' : pendingDrafts, 'Waiting for approval') +
+    metricCard('Replies sent', repliesSent == null ? '—' : repliesSent, 'From the activity log') +
+    metricCard('Auto queue', autoQueued == null ? '—' : autoQueued, 'Queued auto-posts');
+  const act = document.getElementById('ovActivity');
+  if (audit) {
+    auditCache = audit.audit || [];
+    act.innerHTML = auditCache.length ? auditCache.slice(0, 6).map(auditHtml).join('') : '<p class="muted">No activity yet.</p>';
+  } else if (!auditCache.length) {
+    act.innerHTML = '<p class="muted">Activity could not be loaded.</p>';
   }
+}
 
-  function esc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
-
-  function draftHtml(d) {
-    const sched = d.scheduledTime ? '<div class="muted">Scheduled for: ' + esc(new Date(d.scheduledTime).toLocaleString()) + '</div>' : '';
-    const link = d.permalinkUrl ? '<div><a href="' + esc(d.permalinkUrl) + '" target="_blank" rel="noopener">View on Facebook</a></div>' : '';
-    const err = d.error ? '<div class="err">' + esc(d.error) + '</div>' : '';
-    const titleHtml = d.title ? '<div><b>' + esc(d.title) + '</b></div>' : '';
-    const descHtml = d.description ? '<div class="msg">' + esc(d.description) + '</div>' : '';
-    let btns = '';
-    if (d.status === 'pending') {
-      btns = '<div class="row"><button class="btn-approve" onclick="approveDraft(\'' + d.id + '\',\'now\')">Publish now</button>' +
-        '<button class="btn-primary" onclick="approveDraft(\'' + d.id + '\',\'schedule\')">Approve &amp; schedule</button>' +
-        '<button class="btn-reject" onclick="rejectDraft(\'' + d.id + '\')">Reject</button></div>';
-    }
-    return '<div class="item"><span class="badge ' + esc(d.status) + '">' + esc(d.status) + '</span> ' +
-      '<span class="badge">' + esc(d.type) + '</span> <span class="muted">' + esc(new Date(d.createdAt).toLocaleString()) + '</span>' +
-      titleHtml + descHtml + (d.title || d.description ? '' : '<div class="msg">' + esc(d.message) + '</div>') + sched + link + err + btns + '</div>';
+/* ================= AI Agent chat ================= */
+const CHAT_CHIPS = [
+  'Sabr par post karo', 'Viral Islamic post banao', 'Comments check karo', 'Comments ka jawab do',
+  'Aaj ki activity dikhao', 'Scheduled posts dikhao', 'Trending dikhao', 'Naye topics batao',
+  'Sabr wali post edit karo', 'Purani posts delete karo', 'Sabr ke liye caption banao', 'Agent ki status dikhao'
+];
+const GO_COMMANDS = { 'Scheduled posts dikhao': 'schedule' };
+function buildChatChips() {
+  document.getElementById('chatChips').innerHTML = CHAT_CHIPS.map(c =>
+    '<button class="chip" onclick="chatQuick(\'' + c.replace(/'/g, "\\'") + '\')">' + esc(c) + '</button>'
+  ).join('');
+}
+function chatBubble(who, text) {
+  const el = document.createElement('div');
+  el.className = 'bubble ' + who;
+  const inner = document.createElement('span');
+  inner.className = 'in';
+  inner.textContent = text;
+  el.appendChild(inner);
+  const log = document.getElementById('chatLog');
+  log.appendChild(el);
+  log.scrollTop = log.scrollHeight;
+  return el;
+}
+function readChatHistory() {
+  try { return JSON.parse(localStorage.getItem('fb_chat_history') || '[]'); } catch (e) { return []; }
+}
+function saveChatHistory() {
+  try {
+    const items = [...document.querySelectorAll('#chatLog > div.bubble')].map(d => ({ who: d.classList.contains('you') ? 'you' : 'agent', text: d.textContent }));
+    localStorage.setItem('fb_chat_history', JSON.stringify(items.slice(-30)));
+  } catch (e) {}
+}
+function loadChatHistory() {
+  const items = readChatHistory();
+  if (!items.length) { chatBubble('agent', 'Salam! Main tumhara Page agent hun. Mujhe likho — jaise "Sabr par post karo" ya "comments check karo".'); return; }
+  items.forEach(m => chatBubble(m.who, m.text));
+}
+function clearChat() {
+  if (!confirm('Clear the whole conversation? The chat history on this phone will be deleted.')) return;
+  try { localStorage.removeItem('fb_chat_history'); } catch (e) {}
+  document.getElementById('chatLog').innerHTML = '';
+  chatBubble('agent', 'Salam! Main tumhara Page agent hun. Mujhe likho — jaise "Sabr par post karo" ya "comments check karo".');
+}
+async function sendChat(text) {
+  const input = document.getElementById('chatInput');
+  const msg = (text || input.value || '').trim();
+  if (!msg) return;
+  // Yaaddasht: pehle wali baat-cheet (last 6) bhi server ko bhejo, taaki
+  // agent ko yaad rahe ke list ban chuki hai ya kya bola tha.
+  const history = readChatHistory().slice(-6);
+  input.value = '';
+  chatBubble('you', msg);
+  saveChatHistory();
+  // Live status (Muse jaisa): bataye agent abhi kya kar raha hai, aur wait
+  // karte hue status badalta rahe — taaki "loading ho rahi hai ya nahi"
+  // hamesha nazar aaye.
+  const lower = msg.toLowerCase();
+  const stage0 = /delete|mita|hata/.test(lower) ? 'Purani posts ki list bana raha hun…'
+    : /comment/.test(lower) ? 'Comments check kar raha hun…'
+    : /trending/.test(lower) ? 'Trending dekh raha hun…'
+    : /status|activity/.test(lower) ? 'Page ki status dekh raha hun…'
+    : /post|schedule/.test(lower) ? 'Post likh raha hun…'
+    : 'Kaam kar raha hun…';
+  const typing = chatBubble('agent', stage0);
+  typing.classList.add('typing');
+  const stages = [
+    'Abhi bhi kaam kar raha hun — Facebook se data aa raha hai…',
+    'Thoda aur wait karo — internet slow ho sakta hai…',
+    'Zyada time lag raha hai — agar jawab na aaye to error dikhega…'
+  ];
+  let stageIdx = 0;
+  const stageTimer = setInterval(() => {
+    if (stageIdx < stages.length && typing.isConnected) { typing.firstChild.textContent = stages[stageIdx]; stageIdx++; }
+  }, 8000);
+  let d;
+  try {
+    d = await api('/api/chat', { method: 'POST', body: JSON.stringify({ message: msg, history }) });
+  } finally {
+    clearInterval(stageTimer);
   }
-
-  async function loadDrafts() {
-    const d = await api('/api/drafts');
-    if (!d) return;
-    const pend = d.drafts.filter(x => x.status === 'pending').length;
-    document.getElementById('pendingCount').textContent = pend ? pend + ' pending' : 'none pending';
-    document.getElementById('drafts').innerHTML = d.drafts.length ? d.drafts.map(draftHtml).join('') : '<p class="muted">No drafts yet. Write a post above.</p>';
+  typing.remove();
+  if (!d) { chatBubble('agent', lastApiError || 'Kuch ghalat ho gaya — dobara likho.'); saveChatHistory(); return; }
+  chatBubble('agent', d.reply || 'Ho gaya.');
+  saveChatHistory();
+  loadHealth();
+  if (loadedPages['overview']) loadOverview(false);
+  if (loadedPages['schedule'] || loadedPages['agent']) loadAutoQueue();
+  if (loadedPages['activity']) loadAudit(false);
+  if (loadedPages['posts']) loadPostsTab(currentPostsTab, false);
+}
+function chatQuick(text) {
+  if (GO_COMMANDS[text]) {
+    chatBubble('you', text);
+    chatBubble('agent', 'Scheduled posts Schedule page par dikha raha hun.');
+    saveChatHistory();
+    nav(GO_COMMANDS[text]);
+    return;
   }
+  document.getElementById('chatInput').value = text;
+  sendChat(text);
+}
+function loadAgentPage() { loadAutoQueue(); updateAgentBadges(); }
 
-  async function approveDraft(id, action) {
-    let scheduleAt = null;
-    if (action === 'schedule') {
-      const raw = prompt('Schedule time (YYYY-MM-DD HH:MM, 10 min to 29 days ahead):');
-      if (!raw) return;
-      const t = new Date(raw.replace(' ', 'T'));
-      if (isNaN(t.getTime())) { setMsg('That date did not work. Try YYYY-MM-DD HH:MM.'); return; }
-      scheduleAt = t.toISOString();
-    }
-    const d = await api('/api/drafts/' + id + '/approve', { method: 'POST', body: JSON.stringify({ action, scheduleAt }) });
-    if (!d) return;
-    setMsg(d.note === 'already_decided' ? 'Already decided — nothing published twice.' : 'Done.', true);
-    loadDrafts(); loadPosts(); loadAudit(); loadStatus();
-  }
+/* ================= Create Post — composer ================= */
+function composeText() {
+  const t = document.getElementById('postTitle').value.trim();
+  const d = document.getElementById('message').value.trim();
+  return t && d ? t + '\n\n' + d : (t || d);
+}
+function updatePreview() {
+  const txt = composeText();
+  document.getElementById('previewText').textContent = txt || 'Your post text will appear here…';
+  const img = document.getElementById('previewImg');
+  const url = document.getElementById('photoUrl').value.trim();
+  const file = document.getElementById('photoFile').files[0];
+  if (file) {
+    const reader = new FileReader();
+    reader.onload = () => { img.src = reader.result; img.style.display = ''; };
+    reader.readAsDataURL(file);
+  } else if (url) {
+    img.src = url; img.style.display = '';
+    img.onerror = () => { img.style.display = 'none'; };
+  } else { img.style.display = 'none'; img.removeAttribute('src'); }
+}
+async function genTitleDesc(regen) {
+  const brief = document.getElementById('brief').value.trim();
+  const st = document.getElementById('titleStatus');
+  if (!brief) { if (st) st.textContent = 'Pehle upar post idea likho.'; return; }
+  if (st) st.textContent = 'Likha ja raha hai… (thoda wait karo)';
+  setMsg('Writing title + description…', true);
+  const d = await api('/api/titles', { method: 'POST', body: JSON.stringify({ brief }) });
+  if (!d) { if (st) st.textContent = 'Nahi bana — upar error likha hai. Dobara try karo.'; return; }
+  document.getElementById('postTitle').value = d.title || '';
+  document.getElementById('message').value = d.description || '';
+  updatePreview();
+  if (st) st.textContent = 'Title + description tayyar hai — neeche edit karo, phir draft save karo ya publish karo.';
+  setMsg('Title + description ready.', true);
+}
+function composerPayload() {
+  const title = document.getElementById('postTitle').value.trim();
+  const description = document.getElementById('message').value.trim();
+  const photoUrl = document.getElementById('photoUrl').value.trim();
+  const schedRaw = document.getElementById('schedTime').value;
+  return { title, description, photoUrl, scheduledTime: schedRaw ? new Date(schedRaw).toISOString() : null, brief: document.getElementById('brief').value.trim() };
+}
+async function createDraftFromComposer() {
+  const p = composerPayload();
+  if (!p.title && !p.description) { setMsg('Write a title + description first.'); return null; }
+  const d = await api('/api/drafts', { method: 'POST', body: JSON.stringify(p) });
+  if (!d) return null;
+  return d.draft;
+}
+async function saveDraft() {
+  const draft = await createDraftFromComposer();
+  if (!draft) return;
+  document.getElementById('composeStatus').textContent = 'Draft save ho gaya — Posts page ke Drafts tab se approve kar do.';
+  setMsg('Draft saved. Approve it in Posts → Drafts to publish.', true);
+  if (loadedPages['posts']) loadPostsTab('drafts', false);
+  loadOverview(false);
+}
+async function publishNow() {
+  const draft = await createDraftFromComposer();
+  if (!draft) return;
+  const st = document.getElementById('composeStatus');
+  st.textContent = 'Publishing…';
+  const d = await api('/api/drafts/' + draft.id + '/approve', { method: 'POST', body: JSON.stringify({ action: 'now' }) });
+  if (!d) { st.textContent = 'Publish nahi hui — upar error dekho. Draft save hai, dobara try karo.'; return; }
+  const link = d.draft && d.draft.permalinkUrl ? d.draft.permalinkUrl : '';
+  st.innerHTML = 'Post live ho gayi.' + (link ? ' <a href="' + esc(link) + '" target="_blank" rel="noopener">View on Facebook</a>' : '');
+  setMsg('Post published.', true);
+  document.getElementById('postTitle').value = ''; document.getElementById('message').value = ''; document.getElementById('photoUrl').value = ''; document.getElementById('schedTime').value = '';
+  updatePreview();
+  if (loadedPages['posts']) loadPostsTab('all', false);
+  loadOverview(false);
+}
+async function scheduleComposerPost() {
+  const schedRaw = document.getElementById('schedTime').value;
+  if (!schedRaw) { document.getElementById('composeStatus').textContent = 'Pehle schedule time chuno (10 min se 29 din aage tak).'; return; }
+  const draft = await createDraftFromComposer();
+  if (!draft) return;
+  const st = document.getElementById('composeStatus');
+  st.textContent = 'Scheduling…';
+  const d = await api('/api/drafts/' + draft.id + '/approve', { method: 'POST', body: JSON.stringify({ action: 'schedule', scheduleAt: new Date(schedRaw).toISOString() }) });
+  if (!d) { st.textContent = 'Schedule nahi hui — upar error dekho. Draft save hai.'; return; }
+  st.textContent = 'Post schedule ho gayi — ' + fmtTime(schedRaw) + ' par khud live ho jayegi.';
+  setMsg('Post scheduled.', true);
+  document.getElementById('postTitle').value = ''; document.getElementById('message').value = ''; document.getElementById('photoUrl').value = ''; document.getElementById('schedTime').value = '';
+  updatePreview();
+  if (loadedPages['schedule']) loadScheduledPage(false);
+  loadOverview(false);
+}
+async function uploadPhotoPost() {
+  const file = document.getElementById('photoFile').files[0];
+  if (!file) { setMsg('Pehle photo chuno.'); return; }
+  if (file.size > 8 * 1024 * 1024) { setMsg('Photo 8 MB se bari hai — chhoti photo chuno.'); return; }
+  const title = document.getElementById('postTitle').value.trim();
+  const description = document.getElementById('message').value.trim();
+  if (!title && !description) { setMsg('Pehle title + description likho (ya Generate karo).'); return; }
+  setMsg('Photo upload ho rahi hai…');
+  let dataUrl;
+  try {
+    dataUrl = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error('read failed'));
+      reader.readAsDataURL(file);
+    });
+  } catch (e) { setMsg('Photo parh nahi saki — dobara chuno.'); return; }
+  const d = await api('/api/upload/photo', { method: 'POST', body: JSON.stringify({ title, description, imageData: dataUrl, filename: file.name }) });
+  if (!d) return;
+  document.getElementById('photoFile').value = '';
+  updatePreview();
+  setMsg('Photo post live ho gayi: ' + (d.permalink || ''), true);
+  if (loadedPages['posts']) loadPostsTab('all', false);
+  loadOverview(false);
+}
+async function uploadVideoPost() {
+  const file = document.getElementById('videoFile').files[0];
+  if (!file) { setMsg('Pehle video chuno.'); return; }
+  if (file.size > 50 * 1024 * 1024) { setMsg('Video 50 MB se bari hai — chhoti video chuno.'); return; }
+  const title = document.getElementById('postTitle').value.trim();
+  const description = document.getElementById('message').value.trim();
+  if (!title && !description) { setMsg('Pehle title + description likho (ya Generate karo).'); return; }
+  setMsg('Video upload ho rahi hai — thoda waqt lagega…');
+  const form = new FormData();
+  form.append('video', file);
+  form.append('title', title);
+  form.append('description', description);
+  let res;
+  try {
+    res = await fetch('/api/upload/video', { method: 'POST', headers: { 'x-admin-token': token }, body: form });
+  } catch (e) { setMsg('Upload nahi hui — internet check karo aur dobara try karo.'); return; }
+  const d = await res.json().catch(() => ({}));
+  if (res.status === 401) { setMsg('Wrong admin token. Try again.'); return; }
+  if (!res.ok) { setMsg((d.detail || d.error || 'Error') + ''); return; }
+  document.getElementById('videoFile').value = '';
+  setMsg('Video post live ho gayi: ' + (d.permalink || ''), true);
+  if (loadedPages['posts']) loadPostsTab('all', false);
+  loadOverview(false);
+}
+async function publishReel() {
+  const videoUrl = document.getElementById('reelUrl').value.trim();
+  const description = document.getElementById('reelDesc').value.trim();
+  if (!videoUrl) { setMsg('Paste a public video URL first.'); return; }
+  setMsg('Publishing Reel… (this takes a moment)', true);
+  const d = await api('/api/reels', { method: 'POST', body: JSON.stringify({ videoUrl, description }) });
+  if (!d) return;
+  setMsg('Reel published. Video ID: ' + (d.videoId || '—') + ' (Reels cannot be read back via API.)', true);
+  document.getElementById('reelUrl').value = ''; document.getElementById('reelDesc').value = '';
+  if (loadedPages['activity']) loadAudit(false);
+}
 
-  async function rejectDraft(id) {
-    if (!confirm('Reject this draft? Nothing will be posted.')) return;
-    const d = await api('/api/drafts/' + id + '/reject', { method: 'POST' });
-    if (!d) return;
-    loadDrafts(); loadAudit();
-  }
-
-  function postHtml(p) {
-    const e = p.engagement || { likes: 0, comments: 0, shares: 0 };
-    // Edit/Delete are always shown: the agent-post registry is in-memory
-    // and resets on redeploy, so it cannot be trusted after a deploy —
-    // the API (and Meta) decide what can be edited or deleted and return
-    // an honest reason when it refuses. (Lab test 29 Nov 2026.)
-    const badge = p.isAgentPost ? '<span class="badge agent">agent post</span> ' : '';
-    return '<div class="item">' + badge + '<span class="muted">' + esc(new Date(p.created_time).toLocaleString()) + '</span>' +
-      '<div class="msg">' + esc(p.message || '(no text)') + '</div>' +
-      '<div class="eng">👍 <b>' + e.likes + '</b> &nbsp; 💬 <b>' + e.comments + '</b> &nbsp; ↗ <b>' + e.shares + '</b> shares' +
-      (p.permalink_url ? ' &nbsp; <a href="' + esc(p.permalink_url) + '" target="_blank" rel="noopener">View</a>' : '') + '</div>' +
-      '<div class="row" style="margin-top:6px">' +
-      '<button class="btn-primary btn-small" onclick="toggleComments(\'' + p.id + '\')">Comments</button>' +
-      '<button class="btn-primary btn-small" onclick="editPost(\'' + p.id + '\')">Edit</button>' +
-      '<button class="btn-danger btn-small" onclick="deletePost(\'' + p.id + '\')">Delete</button></div>' +
-      '<div id="comments-' + p.id + '"></div></div>';
-  }
-
-  async function loadPosts() {
-    const d = await api('/api/posts?limit=25');
-    if (!d) return;
-    document.getElementById('posts').innerHTML = d.posts.length ? d.posts.map(postHtml).join('') : '<p class="muted">No posts found on the Page yet.</p>';
-  }
-
-  async function loadScheduled() {
+/* ================= Posts ================= */
+function renderPostsTabs() {
+  const agentCount = postsCache.filter(p => p.isAgentPost).length;
+  const tabs = [
+    { id: 'all', label: 'All posts', cnt: postsCache.length },
+    { id: 'published', label: 'Agent posts', cnt: agentCount },
+    { id: 'scheduled', label: 'Scheduled', cnt: schedCache.length },
+    { id: 'drafts', label: 'Drafts', cnt: draftsCache.filter(d => d.status === 'pending').length }
+  ];
+  document.getElementById('postsTabs').innerHTML = tabs.map(t =>
+    '<button class="' + (currentPostsTab === t.id ? 'active' : '') + '" onclick="loadPostsTab(\'' + t.id + '\',true)">' + t.label + '<span class="cnt">' + t.cnt + '</span></button>'
+  ).join('');
+}
+async function loadPostsTab(tab, force) {
+  currentPostsTab = tab;
+  renderPostsTabs();
+  const body = document.getElementById('postsBody');
+  if (tab === 'scheduled') {
+    body.innerHTML = '<p class="muted">Loading scheduled posts…</p>';
     const d = await api('/api/posts/scheduled');
-    if (!d) { document.getElementById('scheduledPosts').innerHTML = '<p class="muted">Could not load scheduled posts.</p>'; return; }
-    const list = d.posts || [];
-    document.getElementById('scheduledPosts').innerHTML = list.length ? list.map(p => {
-      const t = typeof p.scheduled_publish_time === 'number' ? new Date(p.scheduled_publish_time * 1000) : new Date(p.scheduled_publish_time);
-      return '<div class="item"><span class="badge scheduled">scheduled</span> <span class="muted">' + esc(t.toLocaleString()) + '</span>' +
-        '<div class="msg">' + esc((p.message || '(no text)').slice(0, 200)) + '</div>' +
-        (p.permalink_url ? '<div><a href="' + esc(p.permalink_url) + '" target="_blank" rel="noopener">View</a></div>' : '') + '</div>';
-    }).join('') : '<p class="muted">No scheduled posts.</p>';
+    if (!d) { body.innerHTML = '<p class="muted">Could not load scheduled posts.</p>'; return; }
+    schedCache = d.posts || [];
+    renderPostsTabs();
+    body.innerHTML = schedCache.length ? schedCache.map(schedHtml).join('') : '<div class="empty">No scheduled posts.</div>';
+    return;
   }
-
-  async function editPost(id) {
-    const title = prompt('New TITLE (leave empty to write plain text instead):');
-    if (title === null) return;
-    let body;
-    if (title.trim()) {
-      const desc = prompt('New description:');
-      if (desc === null) return;
-      body = { title: title.trim(), description: (desc || '').trim() };
-    } else {
-      const cur = prompt('New post text:');
-      if (cur === null || !cur.trim()) return;
-      body = { message: cur.trim() };
-    }
-    const d = await api('/api/posts/' + encodeURIComponent(id) + '/edit', { method: 'POST', body: JSON.stringify(body) });
-    if (!d) return;
-    setMsg('Post edited.', true);
-    loadPosts(); loadAudit();
+  if (tab === 'drafts') {
+    body.innerHTML = '<p class="muted">Loading drafts…</p>';
+    const d = await api('/api/drafts');
+    if (!d) { body.innerHTML = '<p class="muted">Could not load drafts.</p>'; return; }
+    draftsCache = d.drafts || [];
+    renderPostsTabs();
+    body.innerHTML = draftsCache.length ? draftsCache.map(draftHtml).join('') : '<div class="empty">No drafts yet. Write a post in the composer.</div>';
+    return;
   }
-
-  async function deletePost(id) {
-    if (!confirm('Delete this post from Facebook? This cannot be undone.')) return;
-    const res = await fetch('/api/posts/' + encodeURIComponent(id), { method: 'DELETE', headers: { 'x-admin-token': token } });
-    const d = await res.json().catch(() => ({}));
-    if (!res.ok) { setMsg((d.detail || d.error || 'Delete failed') + (d.fallback ? ' — ' + d.fallback : '')); loadAudit(); return; }
-    setMsg('Post deleted.', true);
-    loadPosts(); loadAudit();
+  if (!force && postsCache.length) { renderPostList(tab); return; }
+  body.innerHTML = '<p class="muted">Loading Page posts…</p>';
+  const d = await api('/api/posts?limit=25');
+  if (!d) { body.innerHTML = '<p class="muted">Could not load posts.</p>'; return; }
+  postsCache = d.posts || [];
+  renderPostsTabs();
+  renderPostList(tab);
+}
+function renderPostList(tab) {
+  const body = document.getElementById('postsBody');
+  const list = tab === 'published' ? postsCache.filter(p => p.isAgentPost) : postsCache;
+  body.innerHTML = list.length ? list.map(postHtml).join('') : '<div class="empty">' + (tab === 'published' ? 'No agent posts in the latest 25.' : 'No posts found on the Page yet.') + '</div>';
+}
+function schedHtml(p) {
+  const t = typeof p.scheduled_publish_time === 'number' ? new Date(p.scheduled_publish_time * 1000) : new Date(p.scheduled_publish_time);
+  return '<div class="postcard"><span class="badge">scheduled</span> <span class="pmeta">' + esc(fmtTime(t)) + '</span>' +
+    '<div class="ptext">' + esc((p.message || '(no text)').slice(0, 300)) + '</div>' +
+    (p.permalink_url ? '<a href="' + esc(p.permalink_url) + '" target="_blank" rel="noopener">View on Facebook</a>' : '') + '</div>';
+}
+function draftHtml(d) {
+  const sched = d.scheduledTime ? '<div class="muted">Scheduled for: ' + esc(fmtTime(d.scheduledTime)) + '</div>' : '';
+  const link = d.permalinkUrl ? '<div><a href="' + esc(d.permalinkUrl) + '" target="_blank" rel="noopener">View on Facebook</a></div>' : '';
+  const err = d.error ? '<div class="err">' + esc(d.error) + '</div>' : '';
+  const titleHtml = d.title ? '<div><b>' + esc(d.title) + '</b></div>' : '';
+  const descHtml = d.description ? '<div class="msg">' + esc(d.description) + '</div>' : '';
+  let btns = '';
+  if (d.status === 'pending') {
+    btns = '<div class="row"><button class="btn success sm" onclick="approveDraft(\'' + d.id + '\',\'now\')">Publish now</button>' +
+      '<button class="btn sm" onclick="approveDraft(\'' + d.id + '\',\'schedule\')">Approve &amp; schedule</button>' +
+      '<button class="btn ghost sm" onclick="rejectDraft(\'' + d.id + '\')">Reject</button></div>';
   }
+  return '<div class="postcard"><span class="badge ' + (d.status === 'published' ? 'green' : d.status === 'scheduled' ? '' : d.status === 'failed' ? 'red' : 'amber') + '">' + esc(d.status) + '</span> ' +
+    '<span class="badge gray">' + esc(d.type) + '</span> <span class="pmeta">' + esc(fmtTime(d.createdAt)) + '</span>' +
+    titleHtml + descHtml + (d.title || d.description ? '' : '<div class="msg">' + esc(d.message) + '</div>') + sched + link + err + btns + '</div>';
+}
+function postHtml(p) {
+  const e = p.engagement || { likes: 0, comments: 0, shares: 0 };
+  const badge = p.isAgentPost ? '<span class="badge">agent post</span> ' : '';
+  const img = p.full_picture ? '<img class="pimg" src="' + esc(p.full_picture) + '" alt="" loading="lazy">' : '';
+  return '<div class="postcard">' + badge + '<span class="pmeta">' + esc(fmtTime(p.created_time)) + '</span>' +
+    '<div class="ptext">' + esc(p.message || '(no text)') + '</div>' + img +
+    '<div class="eng">Likes <b>' + (e.likes || 0) + '</b> &nbsp; Comments <b>' + (e.comments || 0) + '</b> &nbsp; Shares <b>' + (e.shares || 0) + '</b>' + (e.views ? ' &nbsp; Views <b>' + e.views + '</b>' : '') +
+    (p.permalink_url ? ' &nbsp; <a href="' + esc(p.permalink_url) + '" target="_blank" rel="noopener">View</a>' : '') + '</div>' +
+    '<div class="row" style="margin-top:8px">' +
+    '<button class="btn ghost sm" onclick="toggleComments(\'' + p.id + '\')">Comments</button>' +
+    '<button class="btn ghost sm" onclick="editPost(\'' + p.id + '\')">Edit</button>' +
+    '<button class="btn danger sm" onclick="deletePost(\'' + p.id + '\')">Delete</button></div>' +
+    '<div id="comments-' + p.id + '"></div></div>';
+}
+async function approveDraft(id, action) {
+  let scheduleAt = null;
+  if (action === 'schedule') {
+    const raw = prompt('Schedule time (YYYY-MM-DD HH:MM, 10 min to 29 days ahead):');
+    if (!raw) return;
+    const t = new Date(raw.replace(' ', 'T'));
+    if (isNaN(t.getTime())) { setMsg('That date did not work. Try YYYY-MM-DD HH:MM.'); return; }
+    scheduleAt = t.toISOString();
+  }
+  const d = await api('/api/drafts/' + id + '/approve', { method: 'POST', body: JSON.stringify({ action, scheduleAt }) });
+  if (!d) return;
+  setMsg(d.note === 'already_decided' ? 'Already decided — nothing published twice.' : 'Done.', true);
+  loadPostsTab('drafts', true); loadOverview(false);
+  if (loadedPages['schedule']) loadScheduledPage(false);
+}
+async function rejectDraft(id) {
+  if (!confirm('Reject this draft? Nothing will be posted.')) return;
+  const d = await api('/api/drafts/' + id + '/reject', { method: 'POST' });
+  if (!d) return;
+  loadPostsTab('drafts', true);
+}
+async function editPost(id) {
+  const title = prompt('New TITLE (leave empty to write plain text instead):');
+  if (title === null) return;
+  let body;
+  if (title.trim()) {
+    const desc = prompt('New description:');
+    if (desc === null) return;
+    body = { title: title.trim(), description: (desc || '').trim() };
+  } else {
+    const cur = prompt('New post text:');
+    if (cur === null || !cur.trim()) return;
+    body = { message: cur.trim() };
+  }
+  const d = await api('/api/posts/' + encodeURIComponent(id) + '/edit', { method: 'POST', body: JSON.stringify(body) });
+  if (!d) return;
+  setMsg('Post edited.', true);
+  loadPostsTab(currentPostsTab, true);
+  if (loadedPages['activity']) loadAudit(false);
+}
+async function deletePost(id) {
+  if (!confirm('Delete this post from Facebook? This cannot be undone.')) return;
+  const res = await fetch('/api/posts/' + encodeURIComponent(id), { method: 'DELETE', headers: { 'x-admin-token': token } });
+  const d = await res.json().catch(() => ({}));
+  if (!res.ok) { setMsg((d.detail || d.error || 'Delete failed') + (d.fallback ? ' — ' + d.fallback : '')); return; }
+  setMsg('Post deleted.', true);
+  loadPostsTab(currentPostsTab, true); loadOverview(false);
+}
+async function toggleComments(postId) {
+  const el = document.getElementById('comments-' + postId);
+  if (!el) return;
+  if (el.dataset.open === '1') { el.innerHTML = ''; el.dataset.open = '0'; return; }
+  el.dataset.open = '1';
+  el.innerHTML = '<p class="muted">Loading comments…</p>';
+  const d = await api('/api/posts/' + encodeURIComponent(postId) + '/comments');
+  if (!d) { el.innerHTML = ''; el.dataset.open = '0'; return; }
+  if (!d.comments.length) { el.innerHTML = '<p class="muted">No comments on this post.</p>'; return; }
+  el.innerHTML = d.comments.map(c => commentHtml(c, postId, 'post')).join('');
+}
+function commentHtml(c, postId, src) {
+  return '<div class="comment" style="background:#f8fafc;border:1px solid var(--border);border-radius:9px;padding:9px 11px;margin:8px 0;font-size:13.5px"><b>' + esc((c.from && c.from.name) || 'Someone') + ':</b> ' + esc(c.message || '') +
+    (c.is_hidden ? ' <span class="badge amber">hidden</span>' : '') +
+    (c.created_time ? ' <span class="muted">' + esc(fmtDate(c.created_time)) + '</span>' : '') +
+    '<div class="row" style="margin-top:6px">' +
+    '<button class="btn sm" onclick="openReplyBox(\'' + c.id + '\',\'' + (src || 'scan') + '\')">Reply</button>' +
+    '<button class="btn ghost sm" onclick="hideComment(\'' + c.id + '\',' + (c.is_hidden ? 'false' : 'true') + ',\'' + (postId || '') + '\',\'' + (src || 'scan') + '\')">' + (c.is_hidden ? 'Unhide' : 'Hide') + '</button>' +
+    '<button class="btn danger sm" onclick="deleteComment(\'' + c.id + '\',\'' + (postId || '') + '\',\'' + (src || 'scan') + '\')">Delete</button></div>' +
+    '<div id="replybox-' + c.id + '"></div></div>';
+}
+function openReplyBox(commentId, src) {
+  const box = document.getElementById('replybox-' + commentId);
+  if (!box) return;
+  box.innerHTML = '<textarea id="replytext-' + commentId + '" placeholder="Write your reply…" style="margin-top:8px;min-height:60px"></textarea>' +
+    '<div class="row" style="margin-top:6px"><button class="btn sm" onclick="sendReply(\'' + commentId + '\',\'' + src + '\')">Send reply</button>' +
+    '<button class="btn ghost sm" onclick="document.getElementById(\'replybox-' + commentId + '\').innerHTML=\'\'">Cancel</button></div>';
+  const ta = document.getElementById('replytext-' + commentId);
+  if (ta) ta.focus();
+}
+async function sendReply(commentId, src) {
+  const ta = document.getElementById('replytext-' + commentId);
+  const text = ta ? ta.value.trim() : '';
+  if (!text) { setMsg('Write the reply first.'); return; }
+  const d = await api('/api/comments/' + encodeURIComponent(commentId) + '/reply', { method: 'POST', body: JSON.stringify({ message: text }) });
+  if (!d) return;
+  setMsg('Reply posted.', true);
+  refreshCommentsAfterAction(src);
+}
+function refreshCommentsAfterAction(src) {
+  if (src === 'scan') { scanComments(true); return; }
+  // post view: reload every open comments container
+  document.querySelectorAll('[id^="comments-"]').forEach(el => {
+    if (el.dataset.open === '1') { el.dataset.open = '0'; toggleComments(el.id.replace('comments-', '')); }
+  });
+}
+async function hideComment(commentId, hidden, postId, src) {
+  const d = await api('/api/comments/' + encodeURIComponent(commentId) + '/hide', { method: 'POST', body: JSON.stringify({ hidden }) });
+  if (!d) return;
+  setMsg(hidden ? 'Comment hidden.' : 'Comment unhidden.', true);
+  refreshCommentsAfterAction(src || 'scan');
+}
+async function deleteComment(commentId, postId, src) {
+  if (!confirm('Delete this comment?')) return;
+  const res = await fetch('/api/comments/' + encodeURIComponent(commentId), { method: 'DELETE', headers: { 'x-admin-token': token } });
+  const d = await res.json().catch(() => ({}));
+  if (!res.ok) { setMsg(d.detail || d.error || 'Delete failed'); return; }
+  setMsg('Comment deleted.', true);
+  refreshCommentsAfterAction(src || 'scan');
+}
 
-  async function toggleComments(postId) {
-    const el = document.getElementById('comments-' + postId);
-    if (el.dataset.open === '1') { el.innerHTML = ''; el.dataset.open = '0'; return; }
-    el.dataset.open = '1';
-    el.innerHTML = '<p class="muted">Loading comments…</p>';
-    const d = await api('/api/posts/' + encodeURIComponent(postId) + '/comments');
-    if (!d) { el.innerHTML = ''; el.dataset.open = '0'; return; }
-    if (!d.comments.length) { el.innerHTML = '<p class="muted">No comments on this post.</p>'; return; }
-    el.innerHTML = d.comments.map(c =>
-      '<div class="comment"><b>' + esc((c.from && c.from.name) || 'Someone') + ':</b> ' + esc(c.message || '') +
-      (c.is_hidden ? ' <span class="badge">hidden</span>' : '') +
-      '<div class="row" style="margin-top:4px">' +
-      '<button class="btn-primary btn-small" onclick="replyComment(\'' + c.id + '\',\'' + postId + '\')">Reply</button>' +
-      '<button class="btn-small" onclick="hideComment(\'' + c.id + '\',' + (c.is_hidden ? 'false' : 'true') + ',\'' + postId + '\')">' + (c.is_hidden ? 'Unhide' : 'Hide') + '</button>' +
-      '<button class="btn-danger btn-small" onclick="deleteComment(\'' + c.id + '\',\'' + postId + '\')">Delete</button></div></div>'
+/* ================= Schedule page ================= */
+async function loadScheduledPage(force) {
+  const el = document.getElementById('schedList');
+  const d = await api('/api/posts/scheduled');
+  if (!d) { el.innerHTML = '<p class="muted">Could not load scheduled posts.</p>'; return; }
+  schedCache = d.posts || [];
+  el.innerHTML = schedCache.length ? schedCache.map(schedHtml).join('') : '<div class="empty">No scheduled posts.</div>';
+  renderPostsTabs();
+  loadAutoQueue();
+}
+async function loadAutoQueue() {
+  const d = await api('/api/auto/queue');
+  if (!d) return;
+  const q = d.queue || [];
+  const html = q.length ? q.map(it =>
+    '<div class="item"><span class="badge ' + (it.status === 'posted' ? 'green' : it.status === 'failed' ? 'red' : 'amber') + '">' + esc(it.status) + '</span> ' +
+    '<b>' + esc(it.title || it.topic || it.kind) + '</b> <span class="muted">' + esc(fmtTime(it.createdAt)) + '</span>' +
+    (it.description ? '<div class="msg">' + esc(it.description) + '</div>' : '<div class="msg">' + esc(it.caption || '(no caption yet)') + '</div>') +
+    (it.permalinkUrl ? '<div><a href="' + esc(it.permalinkUrl) + '" target="_blank" rel="noopener">View on Facebook</a></div>' : '') +
+    (it.error ? '<div class="err">' + esc(it.error) + '</div>' : '') +
+    (it.status === 'queued' ? '<div class="row"><button class="btn ghost sm" onclick="removeAutoItem(\'' + it.id + '\')">Remove</button></div>' : '') +
+    '</div>'
+  ).join('') : '<div class="empty">Queue is empty. Tap "Generate topics &amp; queue 3 posts".</div>';
+  const a = document.getElementById('autoQueue'); if (a) a.innerHTML = html;
+  const b = document.getElementById('agentAutoQueue'); if (b) b.innerHTML = html;
+}
+async function genAutoQueue() {
+  setMsg('Writing titles + descriptions from Topics…', true);
+  const d = await api('/api/auto/generate', { method: 'POST', body: JSON.stringify({ count: 3 }) });
+  if (!d) return;
+  setMsg(d.items.length + ' posts queued.', true);
+  loadAutoQueue(); loadHealth();
+}
+async function runAuto() {
+  const d = await api('/api/auto/run', { method: 'POST' });
+  if (!d) return;
+  setMsg('Auto-posted. See the link in the queue.', true);
+  loadAutoQueue();
+  if (loadedPages['posts']) loadPostsTab('all', false);
+  if (loadedPages['activity']) loadAudit(false);
+  loadOverview(false);
+}
+async function removeAutoItem(id) {
+  if (!confirm('Remove this item from the auto queue?')) return;
+  const res = await fetch('/api/auto/queue/' + encodeURIComponent(id), { method: 'DELETE', headers: { 'x-admin-token': token } });
+  if (!res.ok) { setMsg('Could not remove it.'); return; }
+  loadAutoQueue();
+}
+
+/* ================= Comments & Inbox ================= */
+function renderCommentTabs() {
+  const tabs = [
+    { id: 'all', label: 'All' },
+    { id: 'unanswered', label: 'Unanswered' },
+    { id: 'replied', label: 'Replied' }
+  ];
+  document.getElementById('commentTabs').innerHTML = tabs.map(t =>
+    '<button class="' + (commentFilter === t.id ? 'active' : '') + '" onclick="setCommentFilter(\'' + t.id + '\')">' + t.label + '</button>'
+  ).join('');
+}
+function setCommentFilter(f) { commentFilter = f; renderCommentTabs(); if (lastScan) renderScan(lastScan); }
+async function scanComments(dryRun) {
+  const el = document.getElementById('commentScan');
+  el.innerHTML = '<p class="muted">Scanning comments…</p>';
+  const d = await api('/api/comments/scan', { method: 'POST', body: JSON.stringify({ dryRun: !!dryRun }) });
+  if (!d) { el.innerHTML = '<p class="muted">Scan failed — upar error dekho.</p>'; return; }
+  lastScan = d;
+  renderScan(d);
+  if (loadedPages['activity']) loadAudit(false);
+}
+function renderScan(d) {
+  const el = document.getElementById('commentScan');
+  let html = '<p class="muted">' + esc(d.note || '') + '</p>';
+  const replied = d.replied || [];
+  const unanswered = d.unanswered || [];
+  const showReplied = commentFilter === 'all' || commentFilter === 'replied';
+  const showUn = commentFilter === 'all' || commentFilter === 'unanswered';
+  if (showReplied && replied.length) {
+    html += '<h2 style="margin-top:10px">Auto-replied (' + replied.length + ')</h2>' + replied.map(r =>
+      '<div class="item"><b>Comment:</b> ' + esc(r.comment || '') + '<br><b>Reply:</b> ' + esc(r.reply || '') + '</div>'
     ).join('');
   }
+  if ((d.skipped || []).length) html += '<p class="err">Skipped ' + d.skipped.length + ' (see activity log).</p>';
+  if (showUn) {
+    html += '<h2 style="margin-top:10px">Unanswered comments (' + unanswered.length + ')</h2>' +
+      (unanswered.length ? unanswered.map(c => commentHtml(c, c.postId || '', 'scan')).join('') : '<div class="empty">None — all caught up.</div>');
+  }
+  if (!replied.length && !unanswered.length) html += '<div class="empty">No comments found to reply to.</div>';
+  el.innerHTML = html;
+}
+async function loadMessages() {
+  const el = document.getElementById('inboxState');
+  el.innerHTML = '<p class="muted">Checking inbox…</p>';
+  // Raw fetch (not api()): a 503 here is the EXPECTED "not connected" state,
+  // not an error to toast about.
+  let res, d = null;
+  try {
+    res = await fetch('/api/messages', { headers: { 'x-admin-token': token } });
+    d = await res.json().catch(() => ({}));
+  } catch (e) { res = null; }
+  if (!res || !res.ok || !d.conversations) {
+    el.innerHTML = '<div class="empty"><b>Messenger inbox is not connected.</b><br>The Page token has no pages_messaging permission, so the agent works on Page posts and comments — not the Messenger inbox. Nothing here is fake; the inbox will stay empty until that permission is added.</div>';
+    return;
+  }
+  el.innerHTML = '<p class="muted">' + esc(d.note || '') + '</p>' +
+    (d.conversations.length ? d.conversations.map(c =>
+      '<div class="item"><b>' + esc(((c.participants && c.participants.data && c.participants.data[0] && c.participants.data[0].name) || 'Someone')) + '</b>' +
+      ' <span class="muted">' + esc(fmtTime(c.updated_time)) + '</span>' +
+      (c.unread_count ? ' <span class="badge amber">' + c.unread_count + ' unread</span>' : '') + '</div>'
+    ).join('') : '<p class="muted">No conversations.</p>');
+}
 
-  async function replyComment(commentId, postId) {
-    const text = prompt('Your reply:');
-    if (text === null || !text.trim()) return;
-    const d = await api('/api/comments/' + encodeURIComponent(commentId) + '/reply', { method: 'POST', body: JSON.stringify({ message: text.trim() }) });
-    if (!d) return;
-    setMsg('Reply posted.', true);
-    toggleComments(postId); toggleComments(postId);
-  }
+/* ================= Trends & Ideas ================= */
+function sendToComposer(topic) {
+  document.getElementById('brief').value = topic;
+  nav('create');
+  setMsg('Idea composer mein daal diya — "Generate title + description" dabao.', true);
+  setTimeout(() => { const b = document.getElementById('brief'); if (b) b.focus(); }, 300);
+}
+async function loadTrends() {
+  const el = document.getElementById('trends'); el.innerHTML = '<p class="muted">Searching…</p>';
+  const d = await api('/api/trends');
+  if (!d) { el.innerHTML = '<p class="muted">Could not load trends.</p>'; return; }
+  let html = '<p class="muted">Niche: <b>' + esc(d.niche || '') + '</b> — ' + esc(d.note || '') + '</p>';
+  html += '<h2 style="margin-top:10px">From your Page data</h2>' + ((d.pageTopics || []).length ? d.pageTopics.map(t =>
+    '<div class="item"><b>' + esc(t.topic) + '</b> <span class="badge">your Page data</span>' +
+    (t.engagement ? ' <span class="eng">' + t.engagement + ' engagement</span>' : '') +
+    ' <div class="row" style="margin-top:6px"><button class="btn sm" onclick="queueTopic(this)" data-topic="' + esc(t.topic) + '">Queue this topic</button>' +
+    '<button class="btn ghost sm" onclick="sendToComposer(this.getAttribute(\'data-topic\'))" data-topic="' + esc(t.topic) + '">Use in composer</button></div></div>'
+  ).join('') : '<p class="muted">No Page topics yet.</p>');
+  if ((d.questions || []).length) html += '<h2 style="margin-top:10px">Audience questions (from comments)</h2>' + d.questions.map(q =>
+    '<div class="item">' + esc(q.topic) + ' <span class="badge">your Page data — comment question</span>' +
+    ' <button class="btn ghost sm" onclick="sendToComposer(this.getAttribute(\'data-topic\'))" data-topic="' + esc(q.topic) + '">Use in composer</button></div>'
+  ).join('');
+  html += '<h2 style="margin-top:10px">Web trends (news in your niche)</h2><p class="muted">' + esc(d.webNote || '') + '</p>' + ((d.webTrends || []).length ? d.webTrends.map(w =>
+    '<div class="item">' + (w.link ? '<a href="' + esc(w.link) + '" target="_blank" rel="noopener">' + esc(w.title) + '</a>' : esc(w.title)) +
+    ' <span class="badge">web trend</span>' + (w.publishedAt ? ' <span class="muted">' + esc(w.publishedAt) + '</span>' : '') +
+    ' <div class="row" style="margin-top:6px"><button class="btn sm" onclick="queueTopic(this)" data-topic="' + esc(w.title) + '">Queue this topic</button>' +
+    '<button class="btn ghost sm" onclick="sendToComposer(this.getAttribute(\'data-topic\'))" data-topic="' + esc(w.title) + '">Use in composer</button></div></div>'
+  ).join('') : '<p class="muted">No web trends found right now.</p>');
+  el.innerHTML = html;
+}
+async function loadTopics() {
+  const el = document.getElementById('topics'); el.innerHTML = '<p class="muted">Reading your Page…</p>';
+  const d = await api('/api/topics');
+  if (!d) { el.innerHTML = '<p class="muted">Could not load topics.</p>'; return; }
+  el.innerHTML = (d.note ? '<p class="muted">' + esc(d.note) + '</p>' : '') + (d.topics || []).map(t =>
+    '<div class="item"><b>' + esc(t.topic) + '</b> <span class="badge gray">' + esc(t.source) + '</span>' +
+    (t.engagement ? ' <span class="eng">' + t.engagement + ' engagement</span>' : '') +
+    ' <div class="row" style="margin-top:6px"><button class="btn sm" onclick="queueTopic(this)" data-topic="' + esc(t.topic) + '">Queue this topic</button>' +
+    '<button class="btn ghost sm" onclick="sendToComposer(this.getAttribute(\'data-topic\'))" data-topic="' + esc(t.topic) + '">Use in composer</button></div></div>'
+  ).join('') || '<p class="muted">No topics yet — post something first.</p>';
+}
+async function queueTopic(btn) {
+  const topic = btn.getAttribute('data-topic');
+  setMsg('Writing a title + description for: ' + topic, true);
+  const td = await api('/api/titles', { method: 'POST', body: JSON.stringify({ brief: 'Write a Facebook post about: ' + topic }) });
+  if (!td) return;
+  const d = await api('/api/auto/queue', { method: 'POST', body: JSON.stringify({ topic, title: td.title, description: td.description }) });
+  if (!d) return;
+  setMsg('Queued: ' + topic, true);
+  loadAutoQueue(); loadHealth();
+}
+async function searchTopics() {
+  const q = document.getElementById('topicQ').value.trim();
+  if (!q) { setMsg('Type a topic to search first.'); return; }
+  const el = document.getElementById('topicSearch'); el.innerHTML = '<p class="muted">Searching your Page…</p>';
+  const d = await api('/api/topics/search?q=' + encodeURIComponent(q));
+  if (!d) { el.innerHTML = ''; return; }
+  let html = '<p class="muted">' + esc(d.note || '') + '</p>';
+  html += '<b>On your Page (' + d.matches.length + '):</b>' + (d.matches.length ? d.matches.map(m =>
+    '<div class="item"><div class="msg">' + esc(m.message) + '</div><div class="eng">' + m.engagement + ' engagement' + (m.permalink_url ? ' &nbsp; <a href="' + esc(m.permalink_url) + '" target="_blank" rel="noopener">View</a>' : '') + '</div></div>'
+  ).join('') : '<p class="muted">Nothing on your Page about this yet.</p>');
+  if ((d.commentMatches || []).length) html += '<b>In comments (' + d.commentMatches.length + '):</b>' + d.commentMatches.map(m =>
+    '<div class="item">' + esc(m.message) + ' <span class="badge gray">' + esc(m.source) + '</span></div>'
+  ).join('');
+  if (d.angles.length) html += '<b>Fresh angles (Gemini):</b>' + d.angles.map(a =>
+    '<div class="item">' + esc(a) + ' <button class="btn ghost sm" onclick="sendToComposer(this.getAttribute(\'data-topic\'))" data-topic="' + esc(a) + '">Use in composer</button></div>'
+  ).join('');
+  el.innerHTML = html;
+}
 
-  async function hideComment(commentId, hidden, postId) {
-    const d = await api('/api/comments/' + encodeURIComponent(commentId) + '/hide', { method: 'POST', body: JSON.stringify({ hidden }) });
-    if (!d) return;
-    toggleComments(postId); toggleComments(postId);
+/* ================= Analytics ================= */
+async function loadAnalytics(force) {
+  const d = await api('/api/insights');
+  if (!d) return;
+  const t = d.totals || {};
+  document.getElementById('anMetrics').innerHTML =
+    metricCard('Posts', t.posts || 0, 'Latest 10') +
+    metricCard('Engagement', t.engagement || 0, 'Likes + comments + shares') +
+    metricCard('Likes', t.likes || 0, 'Latest 10 posts') +
+    metricCard('Comments', t.comments || 0, 'Seen on latest 5') +
+    metricCard('Shares', t.shares || 0, 'Latest 10 posts');
+  if (d.scope) document.getElementById('anScope').textContent = d.scope;
+  const top = d.topPosts || [];
+  const max = top.length ? Math.max(...top.map(p => p.engagement || 0), 1) : 1;
+  document.getElementById('anTop').innerHTML = top.length ? top.map(p =>
+    '<div class="item"><div class="msg">' + esc((p.message || '(no text)').slice(0, 140)) + '</div>' +
+    '<div class="bar"><i style="width:' + Math.round(((p.engagement || 0) / max) * 100) + '%"></i></div>' +
+    '<div class="eng">Likes <b>' + p.likes + '</b> &nbsp; Comments <b>' + p.comments + '</b> &nbsp; Shares <b>' + p.shares + '</b> &nbsp; total <b>' + p.engagement + '</b>' +
+    (p.permalink_url ? ' &nbsp; <a href="' + esc(p.permalink_url) + '" target="_blank" rel="noopener">View</a>' : '') + '</div></div>'
+  ).join('') : '<div class="empty">No posts yet.</div>';
+  const ins = document.getElementById('anInsights');
+  let ih = '';
+  if (d.insights && d.insights.length) {
+    ih = d.insights.map(m => {
+      const vals = (m.values || []).map(v => (v.value && typeof v.value === 'object') ? JSON.stringify(v.value) : v.value).join(', ');
+      return '<div class="item"><b>' + esc(m.name) + '</b> (' + esc(m.period) + '): ' + esc(vals || '—') + '</div>';
+    }).join('');
+  } else {
+    ih = '<div class="empty"><b>No Page insights yet.</b><br>' + esc(d.insightsNote || 'Meta returned no rows for this period — nothing invented.') + '</div>';
   }
+  if (d.insightsError) ih += '<p class="err">' + esc(d.insightsError.message || d.insightsError.code || 'Insights error') + '</p>';
+  ins.innerHTML = ih;
+  loadVideos();
+}
+async function loadVideos() {
+  const d = await api('/api/videos');
+  if (!d) return;
+  document.getElementById('videos').innerHTML =
+    '<p class="muted">' + esc(d.note || '') + '</p>' +
+    (d.videos.length ? d.videos.map(v =>
+      '<div class="item"><b>' + esc(v.title || v.description || 'Video') + '</b> <span class="muted">' + esc(fmtDate(v.created_time)) + ' · ' + (v.length ? Math.round(v.length) + 's' : '?') + '</span>' +
+      '<div class="eng">Views: <b>' + (v.views == null ? '—' : v.views) + '</b> &nbsp; Avg watch: <b>' + (v.avgWatchSeconds == null ? '—' : v.avgWatchSeconds + 's') + '</b>' +
+      (v.permalink_url ? ' &nbsp; <a href="' + esc(v.permalink_url) + '" target="_blank" rel="noopener">Watch</a>' : '') + '</div></div>'
+    ).join('') : '<div class="empty">No videos on the Page yet.</div>');
+}
 
-  async function deleteComment(commentId, postId) {
-    if (!confirm('Delete this comment?')) return;
-    const res = await fetch('/api/comments/' + encodeURIComponent(commentId), { method: 'DELETE', headers: { 'x-admin-token': token } });
-    const d = await res.json().catch(() => ({}));
-    if (!res.ok) { setMsg(d.detail || d.error || 'Delete failed'); return; }
-    toggleComments(postId); toggleComments(postId);
-  }
+/* ================= Activity history ================= */
+function auditHtml(a) {
+  const res = String(a.result || '');
+  const cls = /fail/.test(res) ? 'red' : (/publish|posted|replied|deleted|edited|scheduled|subscribed|resumed/.test(res) ? 'green' : /pending|queued|paused/.test(res) ? 'amber' : 'gray');
+  return '<div class="audit"><span class="badge ' + cls + '">' + esc(a.action) + '</span> <span class="badge gray">' + esc(res || '—') + '</span><br>' +
+    '<span class="muted">' + esc(fmtTime(a.at)) + ' — ' + esc(a.detail || '') + '</span></div>';
+}
+function renderAuditTabs() {
+  const counts = {
+    all: auditCache.length,
+    published: auditCache.filter(a => /publish|posted|upload|reel/.test(a.action)).length,
+    deleted: auditCache.filter(a => /delet/.test(a.action)).length,
+    comments: auditCache.filter(a => /comment/.test(a.action)).length,
+    errors: auditCache.filter(a => /fail/.test(String(a.result || ''))).length
+  };
+  const tabs = [
+    { id: 'all', label: 'All' }, { id: 'published', label: 'Published' },
+    { id: 'deleted', label: 'Deleted' }, { id: 'comments', label: 'Comments' }, { id: 'errors', label: 'Errors' }
+  ];
+  document.getElementById('auditTabs').innerHTML = tabs.map(t =>
+    '<button class="' + (auditFilter === t.id ? 'active' : '') + '" onclick="setAuditFilter(\'' + t.id + '\')">' + t.label + '<span class="cnt">' + counts[t.id] + '</span></button>'
+  ).join('');
+}
+function setAuditFilter(f) { auditFilter = f; renderAuditTabs(); renderAuditList(); }
+function renderAuditList() {
+  const el = document.getElementById('audit');
+  let list = auditCache;
+  if (auditFilter === 'published') list = list.filter(a => /publish|posted|upload|reel/.test(a.action));
+  else if (auditFilter === 'deleted') list = list.filter(a => /delet/.test(a.action));
+  else if (auditFilter === 'comments') list = list.filter(a => /comment/.test(a.action));
+  else if (auditFilter === 'errors') list = list.filter(a => /fail/.test(String(a.result || '')));
+  el.innerHTML = list.length ? list.map(auditHtml).join('') : '<div class="empty">Nothing in this filter yet.</div>';
+}
+async function loadAudit(force) {
+  const d = await api('/api/audit');
+  if (!d) return;
+  auditCache = d.audit || [];
+  renderAuditTabs();
+  renderAuditList();
+}
 
-  async function loadInsights() {
-    const d = await api('/api/insights');
-    if (!d) return;
-    const t = d.totals || {};
-    let html = '<div class="status-grid">' +
-      '<div>Posts: <b>' + (t.posts || 0) + '</b></div><div>Total engagement: <b>' + (t.engagement || 0) + '</b></div>' +
-      '<div>Likes: <b>' + (t.likes || 0) + '</b></div><div>Comments: <b>' + (t.comments || 0) + '</b></div>' +
-      '<div>Shares: <b>' + (t.shares || 0) + '</b></div><div>Insights: <b>' + ((d.insights && d.insights.length) ? 'live data' : 'none yet') + '</b></div></div>';
-    if (d.scope) html += '<p class="muted">' + esc(d.scope) + '</p>';
-    if (d.insightsNote) html += '<p class="muted">' + esc(d.insightsNote) + '</p>';
-    if (d.insights && d.insights.length) {
-      html += d.insights.map(m => {
-        const vals = (m.values || []).map(v => (v.value && typeof v.value === 'object') ? JSON.stringify(v.value) : v.value).join(', ');
-        return '<div class="item"><b>' + esc(m.name) + '</b> (' + esc(m.period) + '): ' + esc(vals || '—') + '</div>';
-      }).join('');
-    }
-    if (d.insightsError) html += '<p class="err">' + esc(d.insightsError.message || d.insightsError.code || 'Insights error') + '</p>';
-    html += '<h2 style="margin-top:12px">Top posts</h2>';
-    html += (d.topPosts && d.topPosts.length) ? d.topPosts.map(p =>
-      '<div class="item"><div class="msg">' + esc((p.message || '(no text)').slice(0, 140)) + '</div>' +
-      '<div class="eng">👍 <b>' + p.likes + '</b> &nbsp; 💬 <b>' + p.comments + '</b> &nbsp; ↗ <b>' + p.shares + '</b> &nbsp; total <b>' + p.engagement + '</b>' +
-      (p.permalink_url ? ' &nbsp; <a href="' + esc(p.permalink_url) + '" target="_blank" rel="noopener">View</a>' : '') + '</div></div>'
-    ).join('') : '<p class="muted">No posts yet.</p>';
-    document.getElementById('insights').innerHTML = html;
-  }
+/* ================= Settings page ================= */
+async function loadSettingsPage() {
+  loadHealth();
+  checkPage();
+  loadWebhookStatus();
+  renderSettingsAI();
+  renderSettingsSys();
+  renderSettingsAuto();
+}
+function renderSettingsAI() {
+  const el = document.getElementById('setAI');
+  const g = healthCache && healthCache.configured ? healthCache.configured.gemini : null;
+  el.innerHTML = '<dl class="kv">' +
+    '<dt>Gemini captions</dt><dd>' + (g === null ? 'Checking…' : g ? '<span class="ok">Ready</span>' : '<span class="err">Not set</span> — set GEMINI_API_KEY in Vercel.') + '</dd>' +
+    '<dt>Model</dt><dd>gemini-3.6-flash <span class="muted">(server config; the Test button shows the model actually used)</span></dd>' +
+    '<dt>Quota</dt><dd><span class="muted">Free tier, resets daily ~1pm PKT. Heavy test days can run out — the dashboard says so clearly instead of going silent.</span></dd></dl>';
+}
+async function testAI() {
+  const out = document.getElementById('aiTestOut');
+  out.textContent = 'Testing…';
+  const d = await api('/api/titles', { method: 'POST', body: JSON.stringify({ brief: 'Sabr (patience) — short Islamic reminder' }) });
+  if (!d) { out.textContent = 'AI test failed — upar error dekho.'; return; }
+  out.innerHTML = '<span class="ok">AI works.</span> Title: "' + esc(d.title || '') + '" <span class="muted">(model: ' + esc(d.model || '?') + ')</span>';
+}
+async function loadWebhookStatus() {
+  const el = document.getElementById('webhookState');
+  const d = await api('/api/webhook/status');
+  if (!d) { el.innerHTML = '<p class="muted">Could not load webhook status.</p>'; return; }
+  const apps = d.subscribedApps || [];
+  el.innerHTML = '<dl class="kv">' +
+    '<dt>Verify token set</dt><dd>' + (d.webhookConfigured ? '<span class="ok">Yes</span>' : '<span class="err">No</span>') + '</dd>' +
+    '<dt>Page subscribed</dt><dd>' + (apps.length ? '<span class="ok">Yes — ' + apps.length + ' app subscription(s)</span>' : '<span class="warn">Not subscribed yet — tap "Subscribe Page feed".</span>') + '</dd>' +
+    '<dt>Callback URL</dt><dd class="mono">https://facebook-automation-agent-two.vercel.app/webhook</dd></dl>';
+}
+async function subscribeWebhook() {
+  const d = await api('/api/webhook/subscribe', { method: 'POST' });
+  if (!d) return;
+  setMsg('Page feed subscribed.', true);
+  loadWebhookStatus();
+}
+function renderSettingsSys() {
+  const el = document.getElementById('setSys');
+  const h = healthCache || {};
+  const c = h.counts || {};
+  el.innerHTML = '<dl class="kv">' +
+    '<dt>Service</dt><dd>' + esc(h.service || 'facebook-automation-agent') + ' v' + esc(h.version || '0.1.0') + '</dd>' +
+    '<dt>Page</dt><dd>Entertaiment Hub (single Page — no multi-Page setup)</dd>' +
+    '<dt>Drafts</dt><dd>' + (c.drafts != null ? c.drafts : '—') + ' total · ' + (c.pendingDrafts != null ? c.pendingDrafts : '—') + ' pending</dd>' +
+    '<dt>Agent posts</dt><dd>' + (c.agentPosts != null ? c.agentPosts : '—') + '</dd>' +
+    '<dt>Auto queue</dt><dd>' + (c.autoQueued != null ? c.autoQueued : '—') + ' queued · ' + (c.autoPosted != null ? c.autoPosted : '—') + ' posted</dd>' +
+    '<dt>Activity log</dt><dd>' + (c.auditEntries != null ? c.auditEntries : '—') + ' entries</dd>' +
+    '<dt>Server time</dt><dd>' + esc(h.time ? fmtTime(h.time) : '—') + '</dd></dl>' +
+    '<p class="muted">Drafts, the audit log and the auto queue live in the server\'s memory — they reset when the server redeploys. Published posts always live on Facebook itself.</p>';
+}
 
-  async function loadAudit() {
-    const d = await api('/api/audit');
-    if (!d) return;
-    document.getElementById('audit').innerHTML = d.audit.length ? d.audit.map(a =>
-      '<div class="audit"><b>' + esc(a.action) + '</b> — ' + esc(a.result || '') + '<br><span class="muted">' + esc(new Date(a.at).toLocaleString()) + ' ' + esc(a.detail || '') + '</span></div>'
-    ).join('') : '<p class="muted">No activity yet.</p>';
-  }
-
-  let curMode = 'auto', curPaused = false;
-
-  async function loadMode() {
-    const d = await api('/api/settings');
-    if (!d) return;
-    curMode = d.mode; curPaused = d.autoPaused;
-    const badge = document.getElementById('modeBadge');
-    badge.textContent = d.mode === 'auto' ? (d.autoPaused ? 'FULL-AUTO — PAUSED' : 'FULL-AUTO') : 'approval-first';
-    badge.className = 'badge ' + (d.autoPaused ? 'failed' : 'scheduled');
-    document.getElementById('pauseBtn').textContent = d.autoPaused ? 'Resume auto-posting' : 'Pause auto-posting';
-    document.getElementById('modeNote').textContent = d.mode === 'auto'
-      ? 'Owner Page: the agent posts by itself from the queue below. Pause stops it at once.'
-      : 'Approval-first: nothing posts until you approve it in the queue. (Client Pages stay on this mode.)';
-  }
-
-  async function setMode(m) {
-    const d = await api('/api/settings', { method: 'POST', body: JSON.stringify({ mode: m }) });
-    if (!d) return;
-    setMsg('Mode: ' + (m === 'auto' ? 'FULL-AUTO' : 'approval-first') + '.', true);
-    loadMode(); loadStatus();
-  }
-
-  async function togglePause() {
-    const d = await api('/api/settings', { method: 'POST', body: JSON.stringify({ autoPaused: !curPaused }) });
-    if (!d) return;
-    setMsg(d.autoPaused ? 'Auto-posting PAUSED.' : 'Auto-posting resumed.', true);
-    loadMode(); loadStatus();
-  }
-
-  async function loadAutoQueue() {
-    const d = await api('/api/auto/queue');
-    if (!d) return;
-    loadMode();
-    const q = d.queue || [];
-    document.getElementById('autoQueue').innerHTML = q.length ? q.map(it =>
-      '<div class="item"><span class="badge ' + (it.status === 'posted' ? 'published' : it.status === 'failed' ? 'failed' : 'pending') + '">' + esc(it.status) + '</span> ' +
-      '<b>' + esc(it.title || it.topic || it.kind) + '</b> <span class="muted">' + esc(new Date(it.createdAt).toLocaleString()) + '</span>' +
-      (it.description ? '<div class="msg">' + esc(it.description) + '</div>' : '<div class="msg">' + esc(it.caption || '(no caption yet)') + '</div>') +
-      (it.permalinkUrl ? '<div><a href="' + esc(it.permalinkUrl) + '" target="_blank" rel="noopener">View on Facebook</a></div>' : '') +
-      (it.error ? '<div class="err">' + esc(it.error) + '</div>' : '') +
-      (it.status === 'queued' ? '<div class="row"><button class="btn-reject btn-small" onclick="removeAutoItem(\'' + it.id + '\')">Remove</button></div>' : '') +
-      '</div>'
-    ).join('') : '<p class="muted">Queue is empty. Tap "Generate topics &amp; queue 3 posts".</p>';
-  }
-
-  async function genAutoQueue() {
-    setMsg('Writing titles + descriptions from Topics…', true);
-    const d = await api('/api/auto/generate', { method: 'POST', body: JSON.stringify({ count: 3 }) });
-    if (!d) return;
-    setMsg(d.items.length + ' posts queued.', true);
-    loadAutoQueue(); loadStatus();
-  }
-
-  async function runAuto() {
-    const d = await api('/api/auto/run', { method: 'POST' });
-    if (!d) return;
-    setMsg('Auto-posted. See the link in the queue.', true);
-    loadAutoQueue(); loadPosts(); loadAudit(); loadStatus();
-  }
-
-  async function removeAutoItem(id) {
-    const res = await fetch('/api/auto/queue/' + encodeURIComponent(id), { method: 'DELETE', headers: { 'x-admin-token': token } });
-    if (!res.ok) { setMsg('Could not remove it.'); return; }
-    loadAutoQueue();
-  }
-
-  async function loadTopics() {
-    const el = document.getElementById('topics'); el.innerHTML = '<p class="muted">Reading your Page…</p>';
-    const d = await api('/api/topics');
-    if (!d) { el.innerHTML = '<p class="muted">Could not load topics.</p>'; return; }
-    el.innerHTML = (d.note ? '<p class="muted">' + esc(d.note) + '</p>' : '') + d.topics.map(t =>
-      '<div class="item"><b>' + esc(t.topic) + '</b> <span class="badge">' + esc(t.source) + '</span>' +
-      (t.engagement ? ' <span class="eng">' + t.engagement + ' engagement</span>' : '') +
-      ' <button class="btn-primary btn-small" onclick="queueTopic(this)" data-topic="' + esc(t.topic) + '">Queue this topic</button></div>'
-    ).join('') || '<p class="muted">No topics yet — post something first.</p>';
-  }
-
-  async function queueTopic(btn) {
-    const topic = btn.getAttribute('data-topic');
-    setMsg('Writing a title + description for: ' + topic, true);
-    const td = await api('/api/titles', { method: 'POST', body: JSON.stringify({ brief: 'Write a Facebook post about: ' + topic }) });
-    if (!td) return;
-    const d = await api('/api/auto/queue', { method: 'POST', body: JSON.stringify({ topic, title: td.title, description: td.description }) });
-    if (!d) return;
-    setMsg('Queued: ' + topic, true);
-    loadAutoQueue(); loadStatus();
-  }
-
-  async function searchTopics() {
-    const q = document.getElementById('topicQ').value.trim();
-    if (!q) { setMsg('Type a topic to search first.'); return; }
-    const el = document.getElementById('topicSearch'); el.innerHTML = '<p class="muted">Searching your Page…</p>';
-    const d = await api('/api/topics/search?q=' + encodeURIComponent(q));
-    if (!d) { el.innerHTML = ''; return; }
-    let html = '<p class="muted">' + esc(d.note || '') + '</p>';
-    html += '<b>On your Page (' + d.matches.length + '):</b>' + (d.matches.length ? d.matches.map(m =>
-      '<div class="item"><div class="msg">' + esc(m.message) + '</div><div class="eng">' + m.engagement + ' engagement' + (m.permalink_url ? ' &nbsp; <a href="' + esc(m.permalink_url) + '" target="_blank" rel="noopener">View</a>' : '') + '</div></div>'
-    ).join('') : '<p class="muted">Nothing on your Page about this yet.</p>');
-    if (d.angles.length) html += '<b>Fresh angles (Gemini):</b>' + d.angles.map(a => '<div class="item">' + esc(a) + '</div>').join('');
-    el.innerHTML = html;
-  }
-
-  async function loadVideos() {
-    const d = await api('/api/videos');
-    if (!d) return;
-    document.getElementById('videos').innerHTML =
-      '<p class="muted">' + esc(d.note || '') + '</p>' +
-      (d.videos.length ? d.videos.map(v =>
-        '<div class="item"><b>' + esc(v.title || v.description || 'Video') + '</b> <span class="muted">' + esc(new Date(v.created_time).toLocaleString()) + ' · ' + (v.length ? Math.round(v.length) + 's' : '?') + '</span>' +
-        '<div class="eng">Views: <b>' + (v.views == null ? '—' : v.views) + '</b> &nbsp; Avg watch: <b>' + (v.avgWatchSeconds == null ? '—' : v.avgWatchSeconds + 's') + '</b>' +
-        (v.permalink_url ? ' &nbsp; <a href="' + esc(v.permalink_url) + '" target="_blank" rel="noopener">Watch</a>' : '') + '</div></div>'
-      ).join('') : '<p class="muted">No videos on the Page yet.</p>');
-  }
-
-  async function loadMessages() {
-    const d = await api('/api/messages');
-    if (!d) { document.getElementById('messages').innerHTML = '<p class="muted">Messenger inbox is not connected — the Page token has no pages_messaging permission. The agent works on Page posts and comments, not the Messenger inbox.</p>'; return; }
-    if (!d.conversations) { document.getElementById('messages').innerHTML = '<p class="muted">No conversations.</p>'; return; }
-    document.getElementById('messages').innerHTML =
-      '<p class="muted">' + esc(d.note || '') + '</p>' +
-      (d.conversations.length ? d.conversations.map(c =>
-        '<div class="item"><b>' + esc(((c.participants && c.participants.data && c.participants.data[0] && c.participants.data[0].name) || 'Someone')) + '</b>' +
-        ' <span class="muted">' + esc(new Date(c.updated_time).toLocaleString()) + '</span>' +
-        (c.unread_count ? ' <span class="badge pending">' + c.unread_count + ' unread</span>' : '') + '</div>'
-      ).join('') : '<p class="muted">No conversations.</p>');
-  }
-
-  // Dashboard chat — like Muse: type an instruction, the agent does it.
-  function chatBubble(who, text) {
-    const el = document.createElement('div');
-    el.style.cssText = who === 'you' ? 'text-align:right;margin:6px 0' : 'text-align:left;margin:6px 0';
-    const inner = document.createElement('span');
-    inner.style.cssText = who === 'you'
-      ? 'display:inline-block;background:#1976d2;color:#fff;border-radius:12px 12px 4px 12px;padding:8px 12px;max-width:85%;white-space:pre-wrap;word-break:break-word;text-align:left'
-      : 'display:inline-block;background:#fff;border:1px solid #e0e0e0;border-radius:12px 12px 12px 4px;padding:8px 12px;max-width:85%;white-space:pre-wrap;word-break:break-word';
-    inner.textContent = text;
-    el.appendChild(inner);
-    const log = document.getElementById('chatLog');
-    log.appendChild(el);
-    log.scrollTop = log.scrollHeight;
-    return el;
-  }
-  function saveChatHistory() {
-    try {
-      const items = [...document.querySelectorAll('#chatLog > div')].map(d => ({ who: d.style.textAlign === 'right' ? 'you' : 'agent', text: d.textContent }));
-      localStorage.setItem('fb_chat_history', JSON.stringify(items.slice(-30)));
-    } catch (e) {}
-  }
-  function loadChatHistory() {
-    try {
-      const items = JSON.parse(localStorage.getItem('fb_chat_history') || '[]');
-      if (!items.length) { chatBubble('agent', 'Salam! Main tumhara Page agent hun. Mujhe likho — jaise "Sabr par post karo" ya "comments check karo".'); return; }
-      items.forEach(m => chatBubble(m.who, m.text));
-    } catch (e) {}
-  }
-  async function sendChat(text) {
-    const input = document.getElementById('chatInput');
-    const msg = (text || input.value || '').trim();
-    if (!msg) return;
-    input.value = '';
-    chatBubble('you', msg);
-    saveChatHistory();
-    // Live status (Muse jaisa): bataye agent abhi kya kar raha hai, aur wait
-    // karte hue status badalta rahe — taaki "loading ho rahi hai ya nahi"
-    // hamesha nazar aaye.
-    const lower = msg.toLowerCase();
-    const stage0 = /delete|mita|hata/.test(lower) ? 'Purani posts ki list bana raha hun…'
-      : /comment/.test(lower) ? 'Comments check kar raha hun…'
-      : /trending/.test(lower) ? 'Trending dekh raha hun…'
-      : /status/.test(lower) ? 'Page ki status dekh raha hun…'
-      : /post|schedule/.test(lower) ? 'Post likh raha hun…'
-      : 'Kaam kar raha hun…';
-    const typing = chatBubble('agent', stage0);
-    const stages = [
-      'Abhi bhi kaam kar raha hun — Facebook se data aa raha hai…',
-      'Thoda aur wait karo — internet slow ho sakta hai…',
-      'Zyada time lag raha hai — agar jawab na aaye to error dikhega…'
-    ];
-    let stageIdx = 0;
-    const stageTimer = setInterval(() => {
-      if (stageIdx < stages.length && typing.isConnected) { typing.firstChild.textContent = stages[stageIdx]; stageIdx++; }
-    }, 8000);
-    let d;
-    try {
-      d = await api('/api/chat', { method: 'POST', body: JSON.stringify({ message: msg }) });
-    } finally {
-      clearInterval(stageTimer);
-    }
-    typing.remove();
-    if (!d) { chatBubble('agent', lastApiError || 'Kuch ghalat ho gaya — dobara likho.'); saveChatHistory(); return; }
-    chatBubble('agent', d.reply || 'Ho gaya.');
-    saveChatHistory();
-    loadPosts(); loadDrafts(); loadAutoQueue(); loadStatus(); loadAudit();
-  }
-  function chatQuick(text) { document.getElementById('chatInput').value = text; sendChat(text); }
-
-  async function publishReel() {
-    const videoUrl = document.getElementById('reelUrl').value.trim();
-    const description = document.getElementById('reelDesc').value.trim();
-    if (!videoUrl) { setMsg('Paste a public video URL first.'); return; }
-    setMsg('Publishing Reel… (this takes a moment)', true);
-    const d = await api('/api/reels', { method: 'POST', body: JSON.stringify({ videoUrl, description }) });
-    if (!d) return;
-    setMsg('Reel published. Video ID: ' + (d.videoId || '—') + ' (Reels cannot be read back via API.)', true);
-    document.getElementById('reelUrl').value = ''; document.getElementById('reelDesc').value = '';
-    loadAudit();
-  }
-
-  if (token) { document.getElementById('token').value = token; saveToken(); }
+/* ================= Init ================= */
+if (token) { document.getElementById('token').value = token; saveToken(); }
 </script>
 </body>
 </html>
