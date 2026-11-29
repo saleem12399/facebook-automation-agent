@@ -196,7 +196,8 @@ async function generateChatAction(message, nowIso) {
     '{"action":"pause","params":{},"reply":"..."} — pause auto-posting (kill switch).',
     '{"action":"resume","params":{},"reply":"..."} — resume auto-posting.',
     '{"action":"edit_post","params":{"match":"...","title":"...","description":"..."},"reply":"..."} — edit the latest post whose text contains "match". If the user did not give the new text, use "answer" and ask what to change.',
-    '{"action":"delete_post","params":{"match":"..."},"reply":"..."} — delete the latest post whose text contains "match". (The caller asks for confirmation first — just name the post.)',
+    '{"action":"delete_post","params":{"match":"..."},"reply":"..."} — delete ONE specific post the owner NAMED (a word or text from it). Use this ONLY when the owner names a post. (The caller asks for confirmation first — just name the post.)',
+    '{"action":"delete_old","params":{},"reply":"..."} — delete the OLD posts one by one. Use this when the owner says delete old posts / all posts / one by one / "saari delete karo" / "purani posts delete karo" / "bari bari delete karo" WITHOUT naming a specific post. NEVER ask for a keyword — the server lists the old posts and asks for one confirmation, then deletes them one by one.',
     '{"action":"answer","params":{"text":"..."},"reply":"..."} — no Facebook action; just answer the question or ask for the missing detail. Use this for greetings, questions about the agent, and anything unclear.',
     "Rules: only ONE action. Never invent a topic, a time, or a post to delete. A bare 'haan/yes/ok' with no pending action is 'answer' — ask what to do.",
   ].join("\n");

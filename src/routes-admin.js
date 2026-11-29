@@ -1025,6 +1025,42 @@ async function executeChatAction(action, params) {
       store.addAudit({ action: "edited", postId: post.id, detail: "Post updated (via chat).", result: "edited" });
       return { reply: `Post update ho gayi: "${(p.title || "").slice(0, 80)}"`, result: { postId: post.id } };
     }
+    case "delete_old": {
+      // "Purani posts delete karo" / "saari delete karo" / "bari bari delete karo"
+      // — NO keyword needed. List the OLD posts (created before today in PKT;
+      // today's agent posts — the submission proof — are NOT "old" and are
+      // protected from bulk delete), then ask for ONE confirmation. On "haan"
+      // the pending delete_bulk action deletes them one by one.
+      const r = await graph.listPosts(50);
+      if (!r.ok) return { reply: `Posts nahi mil sake: ${r.error.message || r.error.code}` };
+      const todayStartMs = new Date(new Date(Date.now() + 5 * 60 * 60 * 1000).toISOString().slice(0, 10) + "T00:00:00+05:00").getTime();
+      const old = (r.posts || []).filter((post) => {
+        const t = new Date(post.created_time || 0).getTime();
+        return t && t < todayStartMs;
+      });
+      if (!old.length) return { reply: "Koi purani post nahi mili — sab posts aaj ki hain. Aaj ki kisi post ko delete karna hai to uska naam batao." };
+      const ids = old.map((post) => post.id);
+      const labels = old.map((post, i) => `${i + 1}. "${(post.message || "").replace(/\s+/g, " ").slice(0, 60)}"`);
+      store.setPendingChatAction({ action: "delete_bulk", params: { postIds: ids, labels } });
+      const todayCount = (r.posts || []).length - old.length;
+      const note = todayCount ? `\n(Aaj ki ${todayCount} post is list mein nahi hai — wo submission ke liye hain. Unko delete karna hai to naam batao.)` : "";
+      return { reply: `Ye ${old.length} purani posts hain:\n${labels.join("\n")}\nSab ek ek karke delete kar dun? "Haan" likho to kar dunga, "nahi" likho to nahi karunga.${note}`, result: { postIds: ids } };
+    }
+    case "delete_bulk": {
+      // Runs only after the user confirmed ("haan") a pending delete_bulk.
+      const ids = Array.isArray(p.postIds) ? p.postIds : [];
+      const labels = Array.isArray(p.labels) ? p.labels : ids.map((id, i) => `${i + 1}. ${id}`);
+      if (!ids.length) return { reply: "Delete karne ke liye koi post nahi mili." };
+      const done = [], failed = [];
+      for (let i = 0; i < ids.length; i++) {
+        const r = await graph.deletePost(ids[i]);
+        if (r.ok) { done.push(labels[i] || ids[i]); store.addAudit({ action: "deleted", postId: ids[i], detail: "Post deleted (bulk, via chat).", result: "deleted" }); }
+        else failed.push(`${labels[i] || ids[i]} (${r.error.message || r.error.code})`);
+      }
+      const okPart = done.length ? `${done.length} post delete ho gayi:\n${done.join("\n")}` : "Koi post delete nahi hui.";
+      const failPart = failed.length ? `\n${failed.length} nahi hui (Meta ne mana kar diya):\n${failed.join("\n")}\nJo purani posts app ne nahi banayi, unko Business Suite se manually delete karna hoga.` : "";
+      return { reply: `${okPart}${failPart}`, result: { deleted: done.length, failed: failed.length } };
+    }
     default:
       return { reply: "Samajh nahi aaya — dobara likho. Jaise: 'Sabr par post karo', 'comments check karo', 'trending dikhao'." };
   }
