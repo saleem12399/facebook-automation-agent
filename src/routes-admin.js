@@ -888,6 +888,36 @@ async function findPostByMatch(match) {
   return (r.posts || []).find((p) => (p.message || "").toLowerCase().includes(needle)) || null;
 }
 
+// Helper: aaj se pehle ki posts (delete_old list ke liye). Aaj ki agent
+// posts (submission proof) is mein nahi aati. delete_old case aur chat ki
+// stateless confirmation dono isi ko use karte hain.
+async function listOldPosts() {
+  const r = await graph.listPosts(50);
+  if (!r.ok) return { ok: false, error: (r.error && (r.error.message || r.error.code)) || "Posts ki list nahi mil saki." };
+  const todayStartMs = new Date(new Date(Date.now() + 5 * 60 * 60 * 1000).toISOString().slice(0, 10) + "T00:00:00+05:00").getTime();
+  const old = (r.posts || []).filter((post) => {
+    const t = new Date(post.created_time || 0).getTime();
+    return t && t < todayStartMs;
+  });
+  return { ok: true, old, todayCount: (r.posts || []).length - old.length };
+}
+
+// "Haan / kar do / ek-ek karke delete kar do" jaisi KHALI approval ko
+// pehchano — lekin agar message mein kisi post ka naam ya caption bhi hai
+// (jaise "Sabr delete kar do" ya caption paste karke "delete kar do") to wo
+// SPECIFIC delete hai, approval nahi. Approval wale lafz hatao; agar kuch
+// bacha to wo post ka naam/caption hai. (Purana yes-regex sirf message ke
+// SHURU mein approval dhoondhta tha, is liye "ek-ek karke delete kar do"
+// confirmation nahi banti thi aur agent list dobara bana deta tha.)
+function isPureApproval(msg) {
+  const stripped = String(msg || "")
+    .toLowerCase()
+    .replace(/\b(ek-ek karke|ek ek kar k|bari bari|delete kar do|delete karo|delete kar|kar do|kardo|kar dein|haan|han|yes|theek hai|ok|okay|kr do|confirm|ji|please|plz|delete)\b/g, " ")
+    .replace(/[^a-z0-9]+/g, "")
+    .trim();
+  return stripped.length === 0;
+}
+
 function autoReplyGate() {
   if (!store.settings.agentEnabled) return { ok: false, reply: "Agent band hai — pehle usko on karo." };
   if (store.settings.mode !== "auto") return { ok: false, reply: "Mode approval-first hai — auto-reply ke liye full-auto on karo." };
@@ -1031,19 +1061,14 @@ async function executeChatAction(action, params) {
       // today's agent posts — the submission proof — are NOT "old" and are
       // protected from bulk delete), then ask for ONE confirmation. On "haan"
       // the pending delete_bulk action deletes them one by one.
-      const r = await graph.listPosts(50);
-      if (!r.ok) return { reply: `Posts nahi mil sake: ${r.error.message || r.error.code}` };
-      const todayStartMs = new Date(new Date(Date.now() + 5 * 60 * 60 * 1000).toISOString().slice(0, 10) + "T00:00:00+05:00").getTime();
-      const old = (r.posts || []).filter((post) => {
-        const t = new Date(post.created_time || 0).getTime();
-        return t && t < todayStartMs;
-      });
+      const listed = await listOldPosts();
+      if (!listed.ok) return { reply: `Posts nahi mil sake: ${listed.error}` };
+      const old = listed.old;
       if (!old.length) return { reply: "Koi purani post nahi mili — sab posts aaj ki hain. Aaj ki kisi post ko delete karna hai to uska naam batao." };
       const ids = old.map((post) => post.id);
       const labels = old.map((post, i) => `${i + 1}. "${(post.message || "").replace(/\s+/g, " ").slice(0, 60)}"`);
       store.setPendingChatAction({ action: "delete_bulk", params: { postIds: ids, labels } });
-      const todayCount = (r.posts || []).length - old.length;
-      const note = todayCount ? `\n(Aaj ki ${todayCount} post is list mein nahi hai — wo submission ke liye hain. Unko delete karna hai to naam batao.)` : "";
+      const note = listed.todayCount ? `\n(Aaj ki ${listed.todayCount} post is list mein nahi hai — wo submission ke liye hain. Unko delete karna hai to naam batao.)` : "";
       return { reply: `Ye ${old.length} purani posts hain:\n${labels.join("\n")}\nSab ek ek karke delete kar dun? "Haan" likho to kar dunga, "nahi" likho to nahi karunga.${note}`, result: { postIds: ids } };
     }
     case "delete_bulk": {
@@ -1069,9 +1094,15 @@ async function executeChatAction(action, params) {
 router.post("/chat", async (req, res) => {
   const message = String((req.body && req.body.message) || "").trim();
   if (!message) return res.status(400).json({ ok: false, error: "empty_message" });
-  // Pending confirmation? ("haan" executes, "nahi" cancels.)
+  // Yaaddasht: dashboard pehle wali baat-cheet (last 6 messages) bhejta hai.
+  const history = Array.isArray(req.body && req.body.history) ? req.body.history.slice(-6) : [];
+  const lastAgent = [...history].reverse().find((h) => h && h.who === "agent" && typeof h.text === "string");
+  // Pending confirmation? ("haan" executes, "nahi" cancels.) — "ek-ek karke
+  // delete kar do" bhi confirmation hai (isPureApproval), sirf shuru wala
+  // lafz nahi. Agar message mein post ka naam/caption hai to wo specific
+  // delete hai, confirmation nahi.
   const pending = store.getPendingChatAction();
-  const yes = /^(haan|han|yes|ji|ok|kar do|kardo|theek hai|confirm|delete karo|kar dein|kr do)\b/i.test(message);
+  const yes = isPureApproval(message);
   const no = /^(nahi|nahin|no|ruko|cancel|mat karo|rehne do|ruk jao)\b/i.test(message);
   if (pending && (yes || no)) {
     store.clearPendingChatAction();
@@ -1085,8 +1116,34 @@ router.post("/chat", async (req, res) => {
     const done = await executeChatAction(pending.action, pending.params);
     return res.json({ ok: true, reply: done.reply, action: pending.action, result: done.result || null });
   }
+  // Stateless confirmation: in-memory pending serverless instances ke beech
+  // nahi rehta, is liye history se samjho. Agar agent ne abhi purani posts
+  // ki list dikhayi thi aur user khaali "haan / kar do / ek-ek karke delete
+  // kar do" keh raha hai, to list wali posts dobara nikaal kar ek-ek karke
+  // delete karo. Agar agent ne ek post ke liye poocha tha ("Yeh post delete
+  // kar dun?") to usi post ko dhoondh kar delete karo.
+  if (!pending && yes && lastAgent) {
+    if (/purani posts hain/i.test(lastAgent.text)) {
+      const listed = await listOldPosts();
+      if (!listed.ok) return res.json({ ok: true, reply: `Posts ki list nahi mil saki: ${listed.error}`, action: "delete_bulk" });
+      if (!listed.old.length) return res.json({ ok: true, reply: "Ab koi purani post nahi mili — sab delete ho chuki hain ya aaj ki hain.", action: "delete_bulk" });
+      const ids = listed.old.map((p) => p.id);
+      const labels = listed.old.map((p, i) => `${i + 1}. "${(p.message || "").replace(/\s+/g, " ").slice(0, 60)}"`);
+      const done = await executeChatAction("delete_bulk", { postIds: ids, labels });
+      return res.json({ ok: true, reply: done.reply, action: "delete_bulk", result: done.result || null });
+    }
+    if (/delete kar dun\?/i.test(lastAgent.text)) {
+      const m = lastAgent.text.match(/"([^"]{5,120})"/);
+      const post = m ? await findPostByMatch(m[1]) : null;
+      if (!post) return res.json({ ok: true, reply: "Woh post ab nahi mili — shayad pehle hi delete ho gayi.", action: "delete_post" });
+      const r = await graph.deletePost(post.id);
+      if (!r.ok) return res.json({ ok: true, reply: `Delete nahi hui: ${r.error.message} — Business Suite se manually delete kar do.`, action: "delete_post" });
+      store.addAudit({ action: "deleted", postId: post.id, detail: "Post deleted (via chat).", result: "deleted" });
+      return res.json({ ok: true, reply: "Post delete ho gayi.", action: "delete_post", result: { postId: post.id } });
+    }
+  }
   const nowIso = new Date(Date.now() + 5 * 60 * 60 * 1000).toISOString().replace("Z", "+05:00");
-  const g = await generateChatAction(message, nowIso);
+  const g = await generateChatAction(message, nowIso, history);
   if (!g.ok) return res.status(503).json({ ok: false, error: g.reason, reply: "Gemini se baat nahi ho rahi — thodi der baad phir likho." });
   const action = g.action;
   const params = g.params || {};

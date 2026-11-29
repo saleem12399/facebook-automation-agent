@@ -175,14 +175,22 @@ async function generateCommentReply(commentText) {
 // English ("Fajr par post karo", "comments check karo", "pause karo") and
 // Gemini turns it into ONE action (JSON) + a short Roman Urdu reply.
 // This function never touches Facebook — the caller executes the action.
-async function generateChatAction(message, nowIso) {
+async function generateChatAction(message, nowIso, history) {
   if (!config.geminiApiKey) {
     return { ok: false, reason: "gemini_not_configured" };
   }
+  // Yaaddasht: pehle wali baat-cheet (last 6) — taaki "usko delete kar do",
+  // "ek-ek karke delete kar do" ya caption wale message ka matlab samajh aaye.
+  const hist = Array.isArray(history) ? history.slice(-6) : [];
+  const histText = hist.length
+    ? "Pehli wali baat-cheet (context — is se samjho user kis cheez ki taraf ishara kar raha hai):\n" + hist.map((h) => `${h.who === "you" ? "User" : "Agent"}: ${String(h.text || "").slice(0, 200)}`).join("\n")
+    : "Pehli wali baat-cheet: (koi nahi)";
   const system = [
     "You are the router for a Facebook Page automation agent. The owner (Saleem) types an instruction in Roman Urdu or English.",
     "Page: Entertaiment Hub (Islamic/educational reminders, ~18,000 followers). Owner speaks Roman Urdu — every reply must be simple Roman Urdu, 1–3 short lines.",
     `Current time: ${nowIso} (Asia/Karachi, PKT = UTC+5).`,
+    histText,
+    "Agar user abhi dikhai gayi list ke baad 'ek-ek karke delete kar do' / 'haan' kehta hai, to wo CONFIRMATION hai — caller usko handle karta hai; tum dobara delete_old mat bulao. Sirf FRESH request par delete_old use karo.",
     "Return EXACTLY ONE JSON object and nothing else. Use only these actions:",
     '{"action":"post_now","params":{"topic":"..."},"reply":"..."} — write + publish a post NOW about the topic.',
     '{"action":"draft_post","params":{"topic":"..."},"reply":"..."} — write a post but only save it as a draft (do not publish).',
