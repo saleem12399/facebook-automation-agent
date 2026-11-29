@@ -32,6 +32,7 @@
 // only from real data.
 
 const express = require("express");
+const multer = require("multer");
 const config = require("./config");
 const store = require("./store");
 const graph = require("./graph");
@@ -236,6 +237,39 @@ router.post("/upload/photo", async (req, res) => {
   store.recordAgentPost({ postId, draftId: null, permalinkUrl: permalink });
   store.addAudit({ action: "photo_uploaded", postId, detail: `Photo uploaded from phone (${filename}) and published.`, result: "published" });
   res.json({ ok: true, postId, permalink });
+});
+
+// Video upload from the owner's phone (29 Nov 2026). The dashboard sends
+// the file as multipart/form-data (multer, memory storage — no disk writes,
+// serverless-safe); the server forwards the bytes to Meta /{page-id}/videos
+// as multipart `source`. Publishes NOW as a regular Page video post
+// (Reels stay URL-based — a Reel file upload needs Meta's resumable flow).
+// Max 50 MB, video files only.
+const videoUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 50 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    if (/^video\//.test(file.mimetype || "")) cb(null, true);
+    else cb(new Error("not_a_video"));
+  },
+});
+router.post("/upload/video", videoUpload.single("video"), async (req, res) => {
+  const body = req.body || {};
+  const title = String(body.title || "").trim();
+  const description = String(body.description || "").trim();
+  if (!title && !description) return res.status(400).json({ ok: false, error: "empty_message", detail: "Write a title + description first." });
+  if (!req.file || !req.file.buffer || !req.file.buffer.length) return res.status(400).json({ ok: false, error: "empty_video", detail: "Choose a video first." });
+  const filename = (String(req.file.originalname || "video.mp4").replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 80) || "video.mp4");
+  const r = await graph.publishVideoFile(req.file.buffer, req.file.mimetype || "video/mp4", filename, title, description);
+  if (!r.ok) {
+    store.addAudit({ action: "upload_failed", detail: r.error.message, result: `failed (${r.error.code})` });
+    return res.status(503).json({ ok: false, error: r.error.code, detail: r.error.message, rateLimited: r.rateLimited || false });
+  }
+  const videoId = r.data.id || null;
+  const permalink = videoId ? `https://www.facebook.com/${videoId}` : "";
+  store.recordAgentPost({ postId: videoId, draftId: null, permalinkUrl: permalink });
+  store.addAudit({ action: "video_uploaded", postId: videoId, detail: `Video uploaded from phone (${filename}) and published.`, result: "published" });
+  res.json({ ok: true, postId: videoId, permalink });
 });
 
 router.get("/drafts", (req, res) => {

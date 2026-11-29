@@ -251,6 +251,53 @@ async function publishPhotoFile(buffer, mimeType, filename, caption) {
   return { ok: true, status: res.status, data };
 }
 
+// Publish a VIDEO from FILE BYTES (dashboard upload from the owner's
+// phone) as a regular Page video post. Meta's /{page-id}/videos accepts a
+// multipart `source` field (simple upload, for modest files). The dashboard
+// sends the file as multipart/form-data (multer parses it); this function
+// forwards the bytes to Meta as multipart/form-data. Same error shape as
+// call(). (Reels stay URL-based — a Reel file upload needs Meta's
+// resumable/chunked flow, a separate build.)
+async function publishVideoFile(buffer, mimeType, filename, title, description) {
+  if (!config.pageAccessToken) {
+    return { ok: false, error: { code: "page_token_missing", message: "PAGE_ACCESS_TOKEN is not configured in Vercel env vars yet." } };
+  }
+  const form = new FormData();
+  form.append("access_token", config.pageAccessToken);
+  form.append("title", title || "");
+  form.append("description", description || "");
+  form.append("source", new Blob([buffer], { type: mimeType || "video/mp4" }), filename || "video.mp4");
+  let res;
+  try {
+    res = await fetch(`${BASE}/${config.graphApiVersion}${pagePath("/{page-id}/videos")}`, { method: "POST", body: form });
+  } catch (e) {
+    return { ok: false, error: { code: "network_error", message: `Could not reach graph.facebook.com: ${e.message || "network error"}` } };
+  }
+  recordRateHeaders(res);
+  let data = {};
+  try {
+    data = await res.json();
+  } catch (e) {
+    return { ok: false, status: res.status, error: { code: "bad_response", message: `Graph API returned HTTP ${res.status} with no JSON body.` } };
+  }
+  if (!res.ok || data.error) {
+    const err = data.error || {};
+    const rateLimited = err.code === 32 || err.code === 80001 || err.code === 4 || err.code === 17;
+    return {
+      ok: false,
+      status: res.status,
+      rateLimited,
+      error: {
+        code: err.code !== undefined ? String(err.code) : `http_${res.status}`,
+        type: err.type || "",
+        message: err.message || `Graph API error (HTTP ${res.status})`,
+        error_subcode: err.error_subcode,
+      },
+    };
+  }
+  return { ok: true, status: res.status, data };
+}
+
 // --- Edit + Delete (Phase 5) ---
 
 // Edit works ONLY on posts the app itself created. Graph decides; a refusal
@@ -423,6 +470,7 @@ module.exports = {
   publishText,
   publishPhoto,
   publishPhotoFile,
+  publishVideoFile,
   editPost,
   deletePost,
   listComments,

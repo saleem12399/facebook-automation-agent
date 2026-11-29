@@ -116,6 +116,11 @@
       <input type="file" id="photoFile" accept="image/jpeg,image/png,image/webp,image/gif" style="flex:1">
       <button class="btn-primary" onclick="uploadPhotoPost()">Photo upload karo</button>
     </div>
+    <label>Video — phone se chuno (seedha upload, link ki zaroorat nahi; 50 MB tak)</label>
+    <div class="row">
+      <input type="file" id="videoFile" accept="video/*" style="flex:1">
+      <button class="btn-primary" onclick="uploadVideoPost()">Video upload karo</button>
+    </div>
     <label>Schedule (optional — 10 min to 29 days ahead; empty = publish on approve)</label>
     <input type="datetime-local" id="schedTime">
     <div class="row" style="margin-top:10px">
@@ -373,6 +378,33 @@
     document.getElementById('photoFile').value = '';
     setMsg('Photo post live ho gayi: ' + (d.permalink || ''), true);
     loadPosts(); loadAudit();
+  }
+
+  // Video upload from the phone: send the file as multipart/form-data
+  // (multer parses it on the server). No Content-Type header — the browser
+  // sets the multipart boundary itself.
+  async function uploadVideoPost() {
+    const file = document.getElementById('videoFile').files[0];
+    if (!file) { setMsg('Pehle video chuno.'); return; }
+    if (file.size > 50 * 1024 * 1024) { setMsg('Video 50 MB se bari hai — chhoti video chuno.'); return; }
+    const title = document.getElementById('postTitle').value.trim();
+    const description = document.getElementById('message').value.trim();
+    if (!title && !description) { setMsg('Pehle title + description likho (ya Generate karo).'); return; }
+    setMsg('Video upload ho rahi hai — thoda waqt lagega…');
+    const form = new FormData();
+    form.append('video', file);
+    form.append('title', title);
+    form.append('description', description);
+    let res;
+    try {
+      res = await fetch('/api/upload/video', { method: 'POST', headers: { 'x-admin-token': token }, body: form });
+    } catch (e) { setMsg('Upload nahi hui — internet check karo aur dobara try karo.'); return; }
+    const d = await res.json().catch(() => ({}));
+    if (res.status === 401) { setMsg('Wrong admin token. Try again.'); return; }
+    if (!res.ok) { setMsg((d.detail || d.error || 'Error') + ''); return; }
+    document.getElementById('videoFile').value = '';
+    setMsg('Video post live ho gayi: ' + (d.permalink || ''), true);
+    loadPosts(); loadVideos(); loadAudit();
   }
 
   function esc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
