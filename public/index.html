@@ -379,14 +379,18 @@
 
   function postHtml(p) {
     const e = p.engagement || { likes: 0, comments: 0, shares: 0 };
-    const badge = p.isAgentPost ? '<span class="badge agent">agent post — editable</span> ' : '<span class="badge">hand-made — edit not allowed by Meta</span> ';
+    // Edit/Delete are always shown: the agent-post registry is in-memory
+    // and resets on redeploy, so it cannot be trusted after a deploy —
+    // the API (and Meta) decide what can be edited or deleted and return
+    // an honest reason when it refuses. (Lab test 29 Nov 2026.)
+    const badge = p.isAgentPost ? '<span class="badge agent">agent post</span> ' : '';
     return '<div class="item">' + badge + '<span class="muted">' + esc(new Date(p.created_time).toLocaleString()) + '</span>' +
       '<div class="msg">' + esc(p.message || '(no text)') + '</div>' +
       '<div class="eng">👍 <b>' + e.likes + '</b> &nbsp; 💬 <b>' + e.comments + '</b> &nbsp; ↗ <b>' + e.shares + '</b> shares' +
       (p.permalink_url ? ' &nbsp; <a href="' + esc(p.permalink_url) + '" target="_blank" rel="noopener">View</a>' : '') + '</div>' +
       '<div class="row" style="margin-top:6px">' +
       '<button class="btn-primary btn-small" onclick="toggleComments(\'' + p.id + '\')">Comments</button>' +
-      (p.isAgentPost ? '<button class="btn-primary btn-small" onclick="editPost(\'' + p.id + '\')">Edit</button>' : '') +
+      '<button class="btn-primary btn-small" onclick="editPost(\'' + p.id + '\')">Edit</button>' +
       '<button class="btn-danger btn-small" onclick="deletePost(\'' + p.id + '\')">Delete</button></div>' +
       '<div id="comments-' + p.id + '"></div></div>';
   }
