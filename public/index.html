@@ -491,7 +491,7 @@
 
 <script>
 /* ================= Core: token, api, toast, nav ================= */
-let token = sessionStorage.getItem('fb_admin_token') || '';
+let token = localStorage.getItem('fb_admin_token') || '';
 let pageConnected = false;
 let curMode = 'auto', curPaused = false, agentOn = true;
 let healthCache = null, statusCache = null;
@@ -558,7 +558,7 @@ async function api(path, opts) {
   try {
     const res = await fetch(path, Object.assign({ headers: { 'x-admin-token': token, 'Content-Type': 'application/json' }, signal: ctrl.signal }, opts || {}));
     const data = await res.json().catch(() => ({}));
-    if (res.status === 401) { lastApiError = 'Wrong admin token. Try again.'; setMsg(lastApiError); return null; }
+    if (res.status === 401) { lastApiError = 'Wrong admin token. Try again.'; setMsg(lastApiError); token = ''; try { localStorage.removeItem('fb_admin_token'); } catch (e) {} document.getElementById('loginView').style.display = 'flex'; document.getElementById('app').classList.remove('on'); return null; }
     if (!res.ok && !data.ok) {
       const raw = (data.detail || data.error || 'Error') + '';
       const friendly = /429/.test(raw) ? 'Gemini ka quota khatam ho gaya hai — thodi der baad phir try karo.' : (data.reply || raw);
@@ -606,7 +606,7 @@ function nav(id) {
 function saveToken() {
   token = document.getElementById('token').value.trim();
   if (!token) { setMsg('Enter the admin password first.'); return; }
-  sessionStorage.setItem('fb_admin_token', token);
+  localStorage.setItem('fb_admin_token', token);
   document.getElementById('loginView').style.display = 'none';
   document.getElementById('app').classList.add('on');
   buildNav();
