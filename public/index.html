@@ -111,6 +111,11 @@
     <textarea id="message" placeholder="Write the description here..."></textarea>
     <label>Photo URL (optional — leave empty for a text post)</label>
     <input type="text" id="photoUrl" placeholder="https://...">
+    <label>Photo — phone se chuno (seedha upload, link ki zaroorat nahi)</label>
+    <div class="row">
+      <input type="file" id="photoFile" accept="image/jpeg,image/png,image/webp,image/gif" style="flex:1">
+      <button class="btn-primary" onclick="uploadPhotoPost()">Photo upload karo</button>
+    </div>
     <label>Schedule (optional — 10 min to 29 days ahead; empty = publish on approve)</label>
     <input type="datetime-local" id="schedTime">
     <div class="row" style="margin-top:10px">
@@ -342,6 +347,32 @@
     document.getElementById('postTitle').value = ''; document.getElementById('message').value = ''; document.getElementById('photoUrl').value = ''; document.getElementById('schedTime').value = '';
     setMsg('Draft saved. Approve it below to publish.', true);
     loadDrafts(); loadAudit();
+  }
+
+  // Photo upload from the phone: read the chosen file as a data URL and
+  // POST it to /api/upload/photo (the server forwards the bytes to Meta).
+  async function uploadPhotoPost() {
+    const file = document.getElementById('photoFile').files[0];
+    if (!file) { setMsg('Pehle photo chuno.'); return; }
+    if (file.size > 8 * 1024 * 1024) { setMsg('Photo 8 MB se bari hai — chhoti photo chuno.'); return; }
+    const title = document.getElementById('postTitle').value.trim();
+    const description = document.getElementById('message').value.trim();
+    if (!title && !description) { setMsg('Pehle title + description likho (ya Generate karo).'); return; }
+    setMsg('Photo upload ho rahi hai…');
+    let dataUrl;
+    try {
+      dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(new Error('read failed'));
+        reader.readAsDataURL(file);
+      });
+    } catch (e) { setMsg('Photo parh nahi saki — dobara chuno.'); return; }
+    const d = await api('/api/upload/photo', { method: 'POST', body: JSON.stringify({ title, description, imageData: dataUrl, filename: file.name }) });
+    if (!d) return;
+    document.getElementById('photoFile').value = '';
+    setMsg('Photo post live ho gayi: ' + (d.permalink || ''), true);
+    loadPosts(); loadAudit();
   }
 
   function esc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }

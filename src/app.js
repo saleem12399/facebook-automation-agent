@@ -11,7 +11,10 @@ const webhookRouter = require("./routes-webhook");
 
 const app = express();
 
-app.use(express.json({ limit: "256kb" }));
+// JSON body limit raised for the photo upload (dashboard sends the photo
+// as a base64 data URL in JSON — a phone photo is 2–5 MB, ~33% bigger as
+// base64). The upload route itself caps the decoded file at 8 MB.
+app.use(express.json({ limit: "12mb" }));
 
 app.get("/health", (req, res) => {
   res.json({

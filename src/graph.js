@@ -206,6 +206,51 @@ async function publishPhoto(photoUrl, caption, scheduledTimeIso = null) {
   return call({ method: "POST", path: pagePath("/{page-id}/photos"), body });
 }
 
+// Publish a photo from FILE BYTES (dashboard upload from the owner's
+// phone), not from a URL. Meta's /{page-id}/photos accepts a multipart
+// `source` field — the file itself. The dashboard sends the file as a
+// base64 data URL in JSON (no extra dependency); this function decodes it
+// and forwards the bytes to Meta as multipart/form-data. Same error shape
+// as call() so the dashboard shows Meta's own refusal honestly.
+async function publishPhotoFile(buffer, mimeType, filename, caption) {
+  if (!config.pageAccessToken) {
+    return { ok: false, error: { code: "page_token_missing", message: "PAGE_ACCESS_TOKEN is not configured in Vercel env vars yet." } };
+  }
+  const form = new FormData();
+  form.append("access_token", config.pageAccessToken);
+  form.append("caption", caption || "");
+  form.append("source", new Blob([buffer], { type: mimeType || "image/jpeg" }), filename || "photo.jpg");
+  let res;
+  try {
+    res = await fetch(`${BASE}/${config.graphApiVersion}${pagePath("/{page-id}/photos")}`, { method: "POST", body: form });
+  } catch (e) {
+    return { ok: false, error: { code: "network_error", message: `Could not reach graph.facebook.com: ${e.message || "network error"}` } };
+  }
+  recordRateHeaders(res);
+  let data = {};
+  try {
+    data = await res.json();
+  } catch (e) {
+    return { ok: false, status: res.status, error: { code: "bad_response", message: `Graph API returned HTTP ${res.status} with no JSON body.` } };
+  }
+  if (!res.ok || data.error) {
+    const err = data.error || {};
+    const rateLimited = err.code === 32 || err.code === 80001 || err.code === 4 || err.code === 17;
+    return {
+      ok: false,
+      status: res.status,
+      rateLimited,
+      error: {
+        code: err.code !== undefined ? String(err.code) : `http_${res.status}`,
+        type: err.type || "",
+        message: err.message || `Graph API error (HTTP ${res.status})`,
+        error_subcode: err.error_subcode,
+      },
+    };
+  }
+  return { ok: true, status: res.status, data };
+}
+
 // --- Edit + Delete (Phase 5) ---
 
 // Edit works ONLY on posts the app itself created. Graph decides; a refusal
@@ -377,6 +422,7 @@ module.exports = {
   listConversations,
   publishText,
   publishPhoto,
+  publishPhotoFile,
   editPost,
   deletePost,
   listComments,

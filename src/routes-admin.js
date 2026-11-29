@@ -206,6 +206,38 @@ router.post("/drafts", (req, res) => {
   res.json({ ok: true, draft });
 });
 
+// Photo upload from the owner's phone (29 Nov 2026 — Saleem: "post ke liye
+// video/image dun to uska option hoga upload media ka"). The dashboard
+// sends the photo as a base64 data URL in JSON (no extra dependency);
+// the server decodes it and forwards the bytes to Meta /{page-id}/photos
+// as multipart `source`. Publishes NOW (no schedule yet). Returns the live
+// post link. Max 8 MB decoded, images only.
+router.post("/upload/photo", async (req, res) => {
+  const body = req.body || {};
+  const title = String(body.title || "").trim();
+  const description = String(body.description || "").trim();
+  const message = String(body.message || "").trim() || composePostText(title, description);
+  if (!message) return res.status(400).json({ ok: false, error: "empty_message", detail: "Write a title + description first." });
+  const imageData = String(body.imageData || "").trim();
+  if (!imageData) return res.status(400).json({ ok: false, error: "empty_image", detail: "Choose a photo first." });
+  const match = imageData.match(/^data:(image\/(?:jpe?g|png|webp|gif));base64,([A-Za-z0-9+/=]+)$/);
+  if (!match) return res.status(400).json({ ok: false, error: "bad_image", detail: "Photo must be a JPEG, PNG, WebP or GIF image." });
+  const mimeType = match[1].replace("image/jpg", "image/jpeg");
+  const buffer = Buffer.from(match[2], "base64");
+  if (buffer.length > 8 * 1024 * 1024) return res.status(400).json({ ok: false, error: "image_too_large", detail: "Photo must be under 8 MB." });
+  const filename = (String(body.filename || "photo.jpg").replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 80) || "photo.jpg");
+  const r = await graph.publishPhotoFile(buffer, mimeType, filename, message);
+  if (!r.ok) {
+    store.addAudit({ action: "upload_failed", detail: r.error.message, result: `failed (${r.error.code})` });
+    return res.status(503).json({ ok: false, error: r.error.code, detail: r.error.message, rateLimited: r.rateLimited || false });
+  }
+  const postId = r.data.id || null;
+  const permalink = postId ? `https://www.facebook.com/${postId}` : "";
+  store.recordAgentPost({ postId, draftId: null, permalinkUrl: permalink });
+  store.addAudit({ action: "photo_uploaded", postId, detail: `Photo uploaded from phone (${filename}) and published.`, result: "published" });
+  res.json({ ok: true, postId, permalink });
+});
+
 router.get("/drafts", (req, res) => {
   res.json({ ok: true, drafts: store.listDrafts(50) });
 });
