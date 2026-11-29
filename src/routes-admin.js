@@ -81,12 +81,12 @@ router.get("/posts", async (req, res) => {
   // The posts list carries no like/comment counts (Meta rejects the
   // summary fields on this token, so they are always 0) — read them from
   // per-post insights + the comments edge, the same way /api/status does.
-  // First 5 posts get real reactions, first 3 get real comment counts;
+  // First 5 posts get real reactions and comment counts;
   // shares are real for all (they ride on the post itself).
   // (Lab test 29 Nov 2026: the list showed 👍0 💬0 for every post.)
   const list = r.posts || [];
   const insights = await graph.getInsights(list.slice(0, 5).map((p) => p.id));
-  const commentLists = await Promise.all(list.slice(0, 3).map((p) => graph.listComments(p.id, 5)));
+  const commentLists = await Promise.all(list.slice(0, 5).map((p) => graph.listComments(p.id, 5)));
   const commentsByPost = {};
   commentLists.forEach((c, i) => { commentsByPost[list[i].id] = c.ok ? (c.comments || []).length : 0; });
   const posts = list.map((p) => {
@@ -118,7 +118,7 @@ router.get("/posts/scheduled", async (req, res) => {
 // Meta returned nothing (never invented numbers).
 router.get("/insights", async (req, res) => {
   // Same window and same numbers as /api/status (latest 10 posts,
-  // reactions from per-post insights, comments seen on the latest 3,
+  // reactions from per-post insights, comments seen on the latest 5,
   // shares from the post itself) — the old 50-post ranking read
   // likes/comments from the posts list, where they are always 0, so
   // Analyze disagreed with Page status. (Lab test 29 Nov 2026.)
@@ -126,7 +126,7 @@ router.get("/insights", async (req, res) => {
   if (!postsR.ok) return res.status(503).json({ ok: false, error: postsR.error.code, detail: postsR.error.message });
   const list = postsR.posts || [];
   const insights = await graph.getInsights(list.slice(0, 5).map((p) => p.id));
-  const commentLists = await Promise.all(list.slice(0, 3).map((p) => graph.listComments(p.id, 5)));
+  const commentLists = await Promise.all(list.slice(0, 5).map((p) => graph.listComments(p.id, 5)));
   const commentsByPost = {};
   commentLists.forEach((c, i) => { commentsByPost[list[i].id] = c.ok ? (c.comments || []).length : 0; });
   let totalLikes = 0, totalComments = 0, totalShares = 0;
@@ -141,7 +141,7 @@ router.get("/insights", async (req, res) => {
   const insightsR = await graph.getPageInsights();
   res.json({
     ok: true,
-    scope: "Latest 10 posts — same window as Page status (reactions from insights, comments seen on the latest 3).",
+    scope: "Latest 10 posts — same window as Page status (reactions from insights, comments seen on the latest 5).",
     totals: { posts: list.length, likes: totalLikes, comments: totalComments, shares: totalShares, engagement: totalLikes + totalComments + totalShares },
     topPosts: ranked.slice(0, 5),
     insights: insightsR.ok ? insightsR.data : null,
@@ -395,10 +395,10 @@ router.get("/status", async (req, res) => {
   const list = posts.posts || [];
   const insights = await graph.getInsights(list.slice(0, 5).map((p) => p.id));
   // Recent comments across the latest posts — fetched IN PARALLEL and
-  // capped at 3 posts so /status stays inside the serverless time budget.
+  // capped at 5 posts so /status stays inside the serverless time budget.
   // The full scan lives in /comments/scan. Comment counts below are the
   // comments actually seen (up to 5 per post), not a Page-wide total.
-  const commentLists = await Promise.all(list.slice(0, 3).map((p) => graph.listComments(p.id, 5)));
+  const commentLists = await Promise.all(list.slice(0, 5).map((p) => graph.listComments(p.id, 5)));
   const commentsByPost = {};
   const recentComments = [];
   commentLists.forEach((c, i) => {
