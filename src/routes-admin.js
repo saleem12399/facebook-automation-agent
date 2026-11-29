@@ -1004,7 +1004,11 @@ async function executeChatAction(action, params) {
       const totals = ins && ins.ok ? ins.totals : null;
       const views = totals ? totals.post_media_view : 0;
       const likes = totals ? totals.post_reactions_by_type_total : 0;
-      return { reply: `Page: ${page.ok ? page.page.name : "Entertaiment Hub"} — ${page.ok ? page.page.fan_count : "?"} followers.\nLatest 10 posts: views ${views}, likes ${likes}, jawab ke muntazir comments: ${un.ok ? un.unanswered.length : "?"}.\nMode: ${store.settings.mode === "auto" ? "FULL-AUTO" : "approval-first"}, paused: ${store.settings.autoPaused ? "haan" : "nahi"}.` };
+      // Delete ki hui posts ki gin-ti (audit log se — ye gin-ti redeploy par
+      // reset ho jati hai, is liye sirf ab ki hai). "Kitni post delete kar
+      // chuke ho" ka jawab isi se aata hai — warna agent status de deta hai.
+      const deletedCount = store.listAudit(200).filter((e) => e.action === "deleted").length;
+      return { reply: `Page: ${page.ok ? page.page.name : "Entertaiment Hub"} — ${page.ok ? page.page.fan_count : "?"} followers.\nLatest 10 posts: views ${views}, likes ${likes}, jawab ke muntazir comments: ${un.ok ? un.unanswered.length : "?"}.\nDelete hui posts: ${deletedCount}.\nMode: ${store.settings.mode === "auto" ? "FULL-AUTO" : "approval-first"}, paused: ${store.settings.autoPaused ? "haan" : "nahi"}.` };
     }
     case "show_trends": {
       const sig = await collectPageSignals();
