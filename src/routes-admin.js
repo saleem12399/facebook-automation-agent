@@ -1385,6 +1385,9 @@ async function listOldPosts() {
 // SHURU mein approval dhoondhta tha, is liye "ek-ek karke delete kar do"
 // confirmation nahi banti thi aur agent list dobara bana deta tha.)
 function isPureApproval(msg) {
+  // QA fix: an empty message is NOT an approval — without this guard the
+  // strip-everything logic returned true for '' (same fix in chatIsApproval).
+  if (!String(msg || "").trim()) return false;
   const stripped = String(msg || "")
     .toLowerCase()
     .replace(/\b(ek-ek karke|ek ek kar k|bari bari|delete kar do|delete karo|delete kar|kar do|kardo|kar dein|haan|han|yes|theek hai|ok|okay|kr do|confirm|ji|please|plz|delete)\b/g, " ")

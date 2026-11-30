@@ -2,45 +2,73 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>AutoPilot AI — Entertaiment Hub</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Nastaliq+Urdu:wght@400;700&display=swap" rel="stylesheet">
 <style>
   :root{
-    --navy:#0b2545; --navy2:#123a6d; --blue:#2563eb; --blue-d:#1d4ed8; --blue-soft:#eff6ff;
-    --bg:#f1f5f9; --card:#ffffff; --ink:#0f172a; --muted:#64748b; --border:#e2e8f0;
-    --green:#16a34a; --green-soft:#f0fdf4; --amber:#d97706; --amber-soft:#fffbeb;
-    --red:#dc2626; --red-soft:#fef2f2; --radius:12px; --radius-sm:9px; --radius-lg:16px;
+    color-scheme:dark;
+    /* AutoPilot AI dark theme (brief §1) — dark is the default */
+    --navy:#142033; --navy2:#27395a; --navy-btn:#1e2d43;
+    --blue:#315efb; --blue-d:#2a54e0; --blue-soft:rgba(49,94,251,.16);
+    --accent:#315efb; --accent-2:#60a5fa;
+    --bg:#101828; --bg-2:#142033; --card:#172337;
+    --surface:#172337; --surface-2:#1e2d43; --input:#1b293d; --chat-msg:#1e2d43;
+    --ink:#f1f5f9; --text-2:#aab8d0; --muted:#8291a8; --muted-2:#8291a8;
+    --border:#2b3a50; --line:#2b3a50; --line-soft:#22304a;
+    --green:#22c55e; --green-soft:rgba(34,197,94,.15); --green-d:#16a34a;
+    --amber:#f59e0b; --amber-soft:rgba(245,158,11,.15);
+    --red:#ef4444; --red-soft:rgba(239,68,68,.15); --red-d:#dc2626; --red-text:#f87171;
+    --toast-err:#991b1b; --toast-ok:#166534;
+    --radius:12px; --radius-sm:9px; --radius-lg:16px;
     --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:20px; --sp-6:24px;
-    --surface:var(--surface); --surface-2:#f1f5f9; --line:var(--line); --line-soft:#e2e8f0; --text-2:var(--text-2); --muted-2:var(--muted-2);
-    --toast-err:var(--toast-err); --toast-ok:var(--toast-ok);
+    --shadow:0 1px 2px rgba(0,0,0,.45),0 1px 3px rgba(0,0,0,.35);
+    --on-dark:#f1f5f9; --line-blue:#aab8d0; --line-blue-2:#c9d6e8;
+  }
+  /* Optional light theme (Settings → Appearance). Dark is the default. */
+  :root[data-theme="light"]{
+    color-scheme:light;
+    --navy:#0b2545; --navy2:#123a6d; --navy-btn:#0b2545;
+    --blue:#2563eb; --blue-d:#1d4ed8; --blue-soft:#eff6ff;
+    --accent:#2563eb; --accent-2:#1d4ed8;
+    --bg:#f1f5f9; --bg-2:#eef2f7; --card:#ffffff;
+    --surface:#f8fafc; --surface-2:#f1f5f9; --input:#ffffff; --chat-msg:#ffffff;
+    --ink:#0f172a; --text-2:#334155; --muted:#64748b; --muted-2:#64748b;
+    --border:#e2e8f0; --line:#cbd5e1; --line-soft:#e2e8f0;
+    --green:#16a34a; --green-soft:#f0fdf4; --green-d:#15803d;
+    --amber:#d97706; --amber-soft:#fffbeb;
+    --red:#dc2626; --red-soft:#fef2f2; --red-d:#b91c1c; --red-text:#dc2626;
+    --toast-err:#b91c1c; --toast-ok:#15803d;
     --shadow:0 1px 2px rgba(15,23,42,.06),0 1px 3px rgba(15,23,42,.04);
-    --on-dark:#fff; --line-blue:#c7d6ea; --line-blue-2:#dbe7f5; --red-d:#b91c1c; --green-d:#15803d;
+    --on-dark:#ffffff; --line-blue:#c7d6ea; --line-blue-2:#dbe7f5;
   }
   *{box-sizing:border-box}
   html,body{margin:0;padding:0}
-  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.45;-webkit-text-size-adjust:100%;overflow-x:hidden}
-  a{color:var(--blue);text-decoration:none}
+  body{font-family:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,"Noto Nastaliq Urdu",sans-serif;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.55;-webkit-text-size-adjust:100%;overflow-x:hidden}
+  a{color:var(--accent-2);text-decoration:none}
   a:hover{text-decoration:underline}
-  h1{font-size:19px;margin:0}
-  h2{font-size:15px;margin:0 0 4px}
-  h3{font-size:13px;margin:0 0 6px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+  h1{font-size:24px;line-height:1.25;font-weight:700;margin:0}
+  h2{font-size:18px;line-height:1.3;font-weight:600;margin:0 0 4px}
+  h3{font-size:12px;line-height:1.4;font-weight:600;margin:0 0 6px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
   p{margin:6px 0}
   .muted{color:var(--muted);font-size:13px}
-  .ok{color:var(--green)} .err{color:var(--red)} .warn{color:var(--amber)}
+  .ok{color:var(--green)} .err{color:var(--red-text)} .warn{color:var(--amber)}
   .mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;word-break:break-all}
 
   /* ---------- Login gate ---------- */
   #loginView{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;background:var(--navy)}
-  .login-card{background:var(--on-dark);border-radius:var(--radius);padding:28px 24px;max-width:380px;width:100%;box-shadow:0 12px 32px rgba(0,0,0,.25)}
+  .login-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:28px 24px;max-width:380px;width:100%;box-shadow:0 12px 32px rgba(0,0,0,.35)}
   .login-card .brand{display:flex;align-items:center;gap:10px;margin-bottom:6px}
   .login-card .brand .logo{width:42px;height:42px;border-radius:11px;background:var(--navy);color:var(--on-dark);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:16px}
-  .login-card h1{font-size:19px}
+  .login-card h1{font-size:20px}
   .login-card p{color:var(--muted);font-size:13px}
 
   /* ---------- App shell ---------- */
   #app{display:none}
   #app.on{display:block}
-  .sidebar{position:fixed;left:0;top:0;bottom:0;width:240px;background:var(--navy);color:var(--line-blue-2);display:flex;flex-direction:column;z-index:30}
+  .sidebar{position:fixed;left:0;top:0;bottom:0;width:240px;background:var(--navy);color:var(--line-blue-2);display:flex;flex-direction:column;z-index:30;border-right:1px solid var(--border)}
   .side-brand{padding:16px 16px 12px;border-bottom:1px solid rgba(255,255,255,.1)}
   .side-brand .row1{display:flex;align-items:center;gap:10px}
   .side-brand .logo{width:38px;height:38px;border-radius:10px;background:var(--blue);color:var(--on-dark);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;flex:none}
@@ -59,9 +87,9 @@
   .dot.g{background:var(--green)}.dot.r{background:var(--red)}.dot.a{background:var(--amber)}
   .dot.g,.dot.r,.dot.a{box-shadow:0 0 0 3px rgba(255,255,255,.12)}
 
-  .topbar{position:sticky;top:0;z-index:20;background:var(--on-dark);border-bottom:1px solid var(--border);padding:12px 20px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .topbar{position:sticky;top:0;z-index:20;background:var(--bg-2);border-bottom:1px solid var(--border);padding:12px 20px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
   .topbar .titles{flex:1;min-width:140px}
-  .topbar .titles h1{font-size:18px}
+  .topbar .titles h1{font-size:22px;line-height:1.25}
   .topbar .titles p{margin:1px 0 0;font-size:12.5px;color:var(--muted)}
   .main{margin-left:240px;padding:18px 20px 96px;max-width:1060px}
   .page{display:none}
@@ -70,35 +98,35 @@
 
   /* ---------- Cards / grids / buttons ---------- */
   .card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin-bottom:14px;box-shadow:var(--shadow)}
-  .card h2{font-size:16px}
+  .card h2{font-size:18px}
   .card .sub{color:var(--muted);font-size:13px;margin:2px 0 10px}
   .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
   .metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px}
-  .metric{background:var(--on-dark);border:1px solid var(--border);border-radius:var(--radius);padding:14px;box-shadow:var(--shadow)}
+  .metric{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:14px;box-shadow:var(--shadow)}
   .metric .lbl{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
-  .metric .val{font-size:24px;font-weight:700;color:var(--navy);margin-top:2px}
+  .metric .val{font-size:24px;font-weight:700;color:var(--ink);margin-top:2px}
   .metric .note{font-size:12px;color:var(--muted);margin-top:2px}
   .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
   .row.between{justify-content:space-between}
   button{font-family:inherit;cursor:pointer}
   .btn{display:inline-flex;align-items:center;gap:6px;padding:10px 16px;font-size:14px;font-weight:600;border:0;border-radius:var(--radius-sm);background:var(--blue);color:var(--on-dark)}
   .btn:hover{background:var(--blue-d)}
-  .btn.navy{background:var(--navy)} .btn.navy:hover{background:var(--navy2)}
-  .btn.ghost{background:var(--on-dark);color:var(--ink);border:1px solid var(--border)} .btn.ghost:hover{background:var(--surface)}
+  .btn.navy{background:var(--navy-btn);border:1px solid var(--border)} .btn.navy:hover{background:var(--navy2)}
+  .btn.ghost{background:var(--surface);color:var(--ink);border:1px solid var(--border)} .btn.ghost:hover{background:var(--surface-2)}
   .btn.danger{background:var(--red)} .btn.danger:hover{background:var(--red-d)}
   .btn.success{background:var(--green)} .btn.success:hover{background:var(--green-d)}
   .btn.sm{padding:7px 11px;font-size:13px;border-radius:8px}
   .btn:disabled{opacity:.55;cursor:default}
-  input[type=password],input[type=text],input[type=datetime-local],input[type=url],textarea,select{width:100%;padding:10px 12px;font-size:15px;border:1px solid var(--line);border-radius:var(--radius-sm);font-family:inherit;background:var(--on-dark);color:var(--ink)}
-  input:focus,textarea:focus,select:focus{outline:2px solid var(--blue);outline-offset:0;border-color:var(--blue)}
+  input[type=password],input[type=text],input[type=datetime-local],input[type=url],textarea,select{width:100%;padding:10px 12px;font-size:15px;line-height:1.5;border:1px solid var(--line);border-radius:var(--radius-sm);font-family:inherit;background:var(--input);color:var(--ink)}
+  input:focus,textarea:focus,select:focus{outline:2px solid var(--blue);outline-offset:0;border-color:var(--blue);box-shadow:0 0 0 3px rgba(49,94,251,.35)}
   textarea{min-height:96px;resize:vertical}
   label{display:block;font-size:13px;font-weight:600;color:var(--text-2);margin:12px 0 5px}
-  .badge{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;padding:3px 9px;border-radius:20px;background:var(--blue-soft);color:var(--blue-d);white-space:nowrap}
+  .badge{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;padding:3px 9px;border-radius:20px;background:var(--blue-soft);color:var(--accent-2);white-space:nowrap}
   .badge.green{background:var(--green-soft);color:var(--green)}
   .badge.amber{background:var(--amber-soft);color:var(--amber)}
-  .badge.red{background:var(--red-soft);color:var(--red)}
+  .badge.red{background:var(--red-soft);color:var(--red-text)}
   .badge.gray{background:var(--bg);color:var(--muted)}
-  .badge.navy{background:var(--navy);color:var(--on-dark)}
+  .badge.navy{background:var(--navy);color:var(--on-dark);border:1px solid var(--border)}
   .item{border-top:1px solid var(--border);padding:12px 0}
   .item:first-of-type{border-top:0;padding-top:2px}
   .msg{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);padding:9px 11px;font-size:14px;white-space:pre-wrap;word-break:break-word;margin:6px 0}
@@ -109,12 +137,12 @@
   .audit{font-size:13.5px;border-top:1px solid var(--border);padding:9px 0}
   .audit:first-of-type{border-top:0}
   .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
-  .tabs button{padding:8px 14px;font-size:13.5px;font-weight:600;border:1px solid var(--border);border-radius:20px;background:var(--on-dark);color:var(--muted)}
-  .tabs button.active{background:var(--navy);border-color:var(--navy);color:var(--on-dark)}
+  .tabs button{padding:8px 14px;font-size:13.5px;font-weight:600;border:1px solid var(--border);border-radius:20px;background:var(--surface);color:var(--muted)}
+  .tabs button.active{background:var(--accent);border-color:var(--accent);color:var(--on-dark)}
   .tabs button .cnt{opacity:.75;font-weight:500;margin-left:3px}
 
   /* ---------- Post cards ---------- */
-  .postcard{border:1px solid var(--border);border-radius:11px;padding:13px;margin-bottom:11px;background:var(--on-dark)}
+  .postcard{border:1px solid var(--border);border-radius:11px;padding:13px;margin-bottom:11px;background:var(--surface)}
   .postcard .ptext{font-size:14.5px;white-space:pre-wrap;word-break:break-word;margin:6px 0}
   .postcard img.pimg{width:100%;max-height:280px;object-fit:cover;border-radius:var(--radius-sm);margin:6px 0}
   .postcard .pmeta{font-size:12.5px;color:var(--muted)}
@@ -122,7 +150,7 @@
   .bar i{display:block;height:100%;background:var(--blue);border-radius:4px}
 
   /* ---------- Facebook preview ---------- */
-  .fbprev{border:1px solid var(--border);border-radius:12px;overflow:hidden;background:var(--on-dark);max-width:520px}
+  .fbprev{border:1px solid var(--border);border-radius:12px;overflow:hidden;background:var(--surface);max-width:520px}
   .fbprev .fp-head{display:flex;gap:10px;padding:12px 12px 0;align-items:center}
   .fbprev .fp-ava{width:40px;height:40px;border-radius:50%;background:var(--navy);color:var(--on-dark);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;flex:none}
   .fbprev .fp-name{font-weight:700;font-size:14.5px}
@@ -131,24 +159,95 @@
   .fbprev img{width:100%;display:block;max-height:320px;object-fit:cover}
   .fbprev .fp-foot{border-top:1px solid var(--border);padding:9px 12px;font-size:13px;color:var(--muted);display:flex;gap:16px}
 
-  /* ---------- Chat ---------- */
-  .chatlog{max-height:340px;overflow-y:auto;border:1px solid var(--border);border-radius:11px;padding:12px;margin-bottom:10px;background:var(--surface)}
+  /* ---------- Chat (ChatGPT-style, Phases 3–8) ---------- */
+  #page-agent.active{display:flex;flex-direction:column}
+  .chat-layout{display:flex;gap:0;height:calc(100dvh - 185px);min-height:340px;margin-bottom:14px;align-items:stretch}
+  .chat-shell{flex:1;min-width:0;display:flex;border:1px solid var(--border);border-radius:11px;background:var(--card);overflow:hidden;box-shadow:var(--shadow)}
+  .chat-main{flex:1;min-width:0;display:flex;flex-direction:column;position:relative}
+  /* Fixed chat header (Phase 3): name, connection, agent state, history, New Chat */
+  .chat-head{flex:none;display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--border);background:var(--card)}
+  .chat-head-titles{flex:1;min-width:0}
+  .chat-head-name{font-weight:700;font-size:15px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .chat-head-sub{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .chat-head .badge{flex:none}
+  /* Pending-delete warning (Phase 5 delete safety): system UI, never a chat message */
+  .chat-warn{flex:none;display:none;gap:8px;align-items:flex-start;background:var(--amber-soft);border-bottom:1px solid var(--amber);padding:9px 12px;font-size:13px}
+  .chat-warn.show{display:flex}
+  .chat-warn .grow{flex:1;min-width:0}
+  #chatQuotaHost:empty{display:none}
+  #chatQuotaHost .pp-quota{margin:10px 12px 0}
+  /* Only the conversation scrolls (Phase 4) */
+  .chat-scroll-wrap{flex:1;min-height:0;position:relative;display:flex;flex-direction:column}
+  .chatlog{flex:1;min-height:0;overflow-y:auto;padding:12px;background:var(--bg-2);overscroll-behavior:contain}
+  .jump-latest{position:absolute;left:50%;transform:translateX(-50%);bottom:10px;z-index:5;display:none;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+  .jump-latest.show{display:inline-flex}
+  /* Fixed composer at the bottom of the chat area (Phase 4) */
+  .chat-composer{flex:none;border-top:1px solid var(--border);padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:var(--card)}
   .bubble{margin:7px 0}
-  .bubble .in{display:inline-block;border-radius:14px;padding:9px 13px;max-width:88%;white-space:pre-wrap;word-break:break-word;font-size:14.5px;text-align:left}
+  .bubble .in{display:inline-block;border-radius:14px;padding:9px 13px;max-width:88%;white-space:pre-wrap;word-break:break-word;font-size:14.5px;line-height:1.55;text-align:left}
   .bubble.you{text-align:right}
   .bubble.you .in{background:var(--blue);color:var(--on-dark);border-bottom-right-radius:5px}
-  .bubble.agent .in{background:var(--on-dark);border:1px solid var(--border);border-bottom-left-radius:5px}
+  .bubble.agent .in{background:var(--chat-msg);border:1px solid var(--border);border-bottom-left-radius:5px}
   .bubble.typing .in{color:var(--muted);font-style:italic}
+  /* Safe minimal markdown inside AI replies (Phase 7) — HTML is escaped first, only these tags are ever injected */
+  .bubble .in p{margin:0 0 8px}
+  .bubble .in p:last-child{margin-bottom:0}
+  .bubble .in h1,.bubble .in h2,.bubble .in h3,.bubble .in h4{font-size:15.5px;font-weight:700;margin:10px 0 5px;text-transform:none;letter-spacing:0;color:var(--ink)}
+  .bubble .in h1:first-child,.bubble .in h2:first-child,.bubble .in h3:first-child,.bubble .in p:first-child{margin-top:0}
+  .bubble .in ul,.bubble .in ol{margin:4px 0 8px;padding-left:20px}
+  .bubble .in li{margin:2px 0}
+  .bubble .in code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;background:var(--bg);border:1px solid var(--border);border-radius:5px;padding:1px 5px;word-break:break-word}
+  .bubble .in pre{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px;overflow-x:auto;margin:6px 0}
+  .bubble .in pre code{background:none;border:0;padding:0}
+  .bubble .in a{color:var(--accent-2)}
+  .msg-meta{font-size:11px;color:var(--muted);margin:3px 2px 0}
+  .bubble.you .msg-meta{text-align:right}
+  .msg-actions{display:flex;gap:4px;margin-top:5px}
+  .bubble.you .msg-actions{justify-content:flex-end}
+  .msg-actions button{background:none;border:1px solid transparent;border-radius:7px;color:var(--muted);font-size:12px;font-weight:600;padding:4px 8px;min-height:28px}
+  .msg-actions button:hover{background:var(--surface-2);color:var(--ink);border-color:var(--border)}
+  /* Research / tool card (Phase 6): compact, collapsible, outside the message text */
+  .tool-card{border:1px solid var(--border);border-radius:10px;background:var(--surface);margin:8px 0;padding:10px 12px;font-size:13.5px}
+  .tool-card .tool-head{display:flex;align-items:center;gap:8px}
+  .tool-card .tool-label{flex:1;min-width:0;font-weight:600}
+  .tool-card .tool-pill{flex:none;font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:12px;background:var(--blue-soft);color:var(--accent-2)}
+  .tool-card.done .tool-pill{background:var(--green-soft);color:var(--green)}
+  .tool-card.failed .tool-pill{background:var(--red-soft);color:var(--red-text)}
+  .tool-card details{margin-top:6px}
+  .tool-card summary{cursor:pointer;color:var(--muted);font-size:12.5px;font-weight:600}
+  .tool-card .pp-steps{margin:4px 0 0}
   .chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
-  .chip{padding:7px 12px;font-size:13px;font-weight:600;border:1px solid var(--border);border-radius:20px;background:var(--on-dark);color:var(--navy)}
-  .chip:hover{background:var(--blue-soft);border-color:var(--blue)}
+  .chip{padding:7px 12px;font-size:13px;font-weight:600;border:1px solid var(--border);border-radius:20px;background:var(--surface);color:var(--ink)}
+  .chip:hover{background:var(--blue-soft);border-color:var(--accent-2);color:var(--accent-2)}
   .chatinput{display:flex;gap:8px}
   .chatinput input{flex:1}
+  /* History sidebar / drawer (Phase 5) */
+  .chat-history{width:260px;flex:none;border-right:1px solid var(--border);background:var(--bg-2);display:flex;flex-direction:column;min-height:0}
+  .chat-layout.hist-collapsed .chat-history{display:none}
+  .chat-hist-head{display:flex;gap:8px;padding:12px 12px 8px}
+  .chat-hist-head .btn{flex:1;justify-content:center}
+  .chat-hist-head .btn.ghost{flex:none}
+  .chat-hist-search{padding:0 12px 8px}
+  .chat-hist-search input{padding:8px 10px;font-size:13.5px}
+  .chat-hist-list{flex:1;min-height:0;overflow-y:auto;padding:0 8px 8px}
+  .chat-hist-group{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding:10px 6px 4px}
+  .hist-item{display:block;width:100%;text-align:left;background:none;border:1px solid transparent;border-radius:9px;padding:8px 10px;cursor:pointer;margin-bottom:2px}
+  .hist-item:hover{background:var(--surface-2)}
+  .hist-item.active{background:var(--blue-soft);border-color:var(--accent-2)}
+  .hist-item .ht{display:flex;align-items:center;gap:6px}
+  .hist-item .ht b{flex:1;min-width:0;font-size:13.5px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .hist-item .ht .ic{background:none;border:0;color:var(--muted);font-size:13px;padding:2px 4px;border-radius:6px;cursor:pointer;flex:none}
+  .hist-item .ht .ic:hover{background:var(--surface);color:var(--ink)}
+  .hist-item .hd{font-size:11.5px;color:var(--muted);margin-top:2px}
+  .hist-empty{padding:12px 6px;color:var(--muted);font-size:13px;text-align:center}
+  .chat-hist-foot{padding:10px 12px;border-top:1px solid var(--border);font-size:11.5px}
+  .chat-hist-scrim{display:none;position:fixed;inset:0;background:rgba(4,8,18,.65);z-index:54}
+  .chat-hist-scrim.open{display:block}
 
   /* ---------- Bottom nav (mobile) + sheet ---------- */
   .bottomnav{display:none}
   .sheet{display:none}
-  .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:86px;z-index:60;max-width:92vw;background:var(--navy);color:var(--on-dark);font-size:14px;padding:11px 16px;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.3);display:none}
+  .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:86px;z-index:60;max-width:92vw;background:var(--navy);color:var(--on-dark);font-size:14px;padding:11px 16px;border-radius:10px;border:1px solid var(--border);box-shadow:0 8px 24px rgba(0,0,0,.3);display:none}
   .toast.show{display:block}
   .toast.err{background:var(--toast-err)}
   .toast.ok{background:var(--toast-ok)}
@@ -168,7 +267,7 @@
 
   /* ---------- PagePilot loading library (PP) ---------- */
   .pp-spin{display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,.4);border-top-color:var(--on-dark);border-radius:50%;animation:pp-spin .7s linear infinite;vertical-align:-2px;flex:none}
-  .pp-spin.dark{border-color:rgba(15,23,42,.2);border-top-color:var(--blue)}
+  .pp-spin.dark{border-color:rgba(241,245,249,.25);border-top-color:var(--blue)}
   @keyframes pp-spin{to{transform:rotate(360deg)}}
   .pp-thinking,.pp-working,.pp-tool{display:flex;align-items:center;gap:8px;font-size:13.5px;color:var(--muted);padding:8px 0}
   .pp-dots span{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--blue);margin-right:3px;animation:pp-bounce 1.2s infinite}
@@ -176,11 +275,11 @@
   @keyframes pp-bounce{0%,80%,100%{transform:translateY(0);opacity:.5}40%{transform:translateY(-4px);opacity:1}}
   .pp-steps{margin:8px 0}
   .pp-step{display:flex;gap:8px;align-items:flex-start;font-size:13.5px;padding:5px 0;color:var(--muted)}
-  .pp-step .st{flex:none;width:20px;height:20px;border-radius:50%;border:2px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:11px;background:var(--on-dark)}
-  .pp-step.active{color:var(--ink);font-weight:600}.pp-step.active .st{border-color:var(--blue);color:var(--blue)}
+  .pp-step .st{flex:none;width:20px;height:20px;border-radius:50%;border:2px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:11px;background:var(--surface)}
+  .pp-step.active{color:var(--ink);font-weight:600}.pp-step.active .st{border-color:var(--accent-2);color:var(--accent-2)}
   .pp-step.done{color:var(--green)}.pp-step.done .st{border-color:var(--green);background:var(--green-soft);color:var(--green)}
-  .pp-step.failed{color:var(--red)}.pp-step.failed .st{border-color:var(--red);background:var(--red-soft);color:var(--red)}
-  .pp-skel{border-radius:var(--radius-sm);background:linear-gradient(90deg,var(--border) 25%,var(--bg) 50%,var(--border) 75%);background-size:200% 100%;animation:pp-shimmer 1.3s infinite}
+  .pp-step.failed{color:var(--red-text)}.pp-step.failed .st{border-color:var(--red);background:var(--red-soft);color:var(--red-text)}
+  .pp-skel{border-radius:var(--radius-sm);background:linear-gradient(90deg,var(--border) 25%,var(--surface-2) 50%,var(--border) 75%);background-size:200% 100%;animation:pp-shimmer 1.3s infinite}
   @keyframes pp-shimmer{to{background-position:-200% 0}}
   .pp-skel-line{height:14px;margin:8px 0}
   .pp-skel-card{height:96px;margin-bottom:12px}
@@ -192,20 +291,20 @@
   .pp-progress{height:7px;background:var(--line-soft);border-radius:4px;overflow:hidden;margin:6px 0}
   .pp-progress i{display:block;height:100%;background:var(--blue)}
   /* modal */
-  .pp-modal-back{position:fixed;inset:0;background:rgba(15,23,42,.5);z-index:80;display:none;align-items:flex-end;justify-content:center}
+  .pp-modal-back{position:fixed;inset:0;background:rgba(4,8,18,.65);z-index:80;display:none;align-items:flex-end;justify-content:center}
   .pp-modal-back.open{display:flex}
-  .pp-modal{background:var(--on-dark);border-radius:var(--radius-lg) var(--radius-lg) 0 0;width:100%;max-width:520px;max-height:88vh;overflow-y:auto;padding:20px}
-  .pp-modal h2{font-size:17px;margin-bottom:4px}
-  .pp-modal .err-text{color:var(--red);font-size:13px;min-height:18px;margin-top:6px}
+  .pp-modal{background:var(--surface);border-radius:var(--radius-lg) var(--radius-lg) 0 0;width:100%;max-width:520px;max-height:88vh;overflow-y:auto;padding:20px}
+  .pp-modal h2{font-size:18px;margin-bottom:4px}
+  .pp-modal .err-text{color:var(--red-text);font-size:13px;min-height:18px;margin-top:6px}
   /* header search + overlay */
   .gsearch{flex:1;max-width:340px;min-width:160px;position:relative}
   .gsearch input{padding:9px 12px 9px 34px;font-size:14px}
   .gsearch .gicon{position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--muted);pointer-events:none}
-  .pp-overlay{position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:70;display:none;overflow-y:auto}
+  .pp-overlay{position:fixed;inset:0;background:rgba(4,8,18,.65);z-index:70;display:none;overflow-y:auto}
   .pp-overlay.open{display:block}
-  .pp-overlay-panel{background:var(--bg);max-width:680px;margin:24px auto;min-height:60vh;border-radius:var(--radius);padding:16px}
+  .pp-overlay-panel{background:var(--surface);border:1px solid var(--border);max-width:680px;margin:24px auto;min-height:60vh;border-radius:var(--radius);padding:16px}
   .pp-overlay-panel .gsearch{max-width:none}
-  .notif-bell{position:relative;background:var(--on-dark);border:1px solid var(--border);border-radius:var(--radius-sm);width:40px;height:40px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;color:var(--navy);flex:none}
+  .notif-bell{position:relative;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);width:40px;height:40px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;color:var(--ink);flex:none}
   .notif-bell .ncount{position:absolute;top:-6px;right:-6px;background:var(--red);color:var(--on-dark);font-size:11px;font-weight:700;border-radius:12px;min-width:18px;height:18px;display:flex;align-items:center;justify-content:center;padding:0 4px}
   .logout-btn{width:100%;text-align:left;background:none;border:0;color:var(--line-blue);padding:9px 10px;border-radius:var(--radius-sm);font-size:14px;cursor:pointer;display:flex;gap:11px;align-items:center}
   .logout-btn:hover{background:rgba(255,255,255,.08);color:var(--on-dark)}
@@ -219,8 +318,13 @@
     .gsearch.mobile{display:block;max-width:none}
     .pp-overlay-panel{margin:0;min-height:100vh;border-radius:0}
     .bottomnav button{min-height:44px;padding:6px 0}
-    .chatlog{max-height:calc(100dvh - 340px);min-height:180px}
-    #page-agent .chatinput{position:sticky;bottom:64px;background:var(--bg);padding:8px 0;z-index:5}
+    .chat-layout{height:calc(100dvh - 195px);min-height:320px}
+    .chat-history{position:fixed;left:0;top:0;bottom:0;z-index:55;width:min(300px,85vw);border-right:1px solid var(--border);transform:translateX(-105%);transition:transform .2s ease;box-shadow:8px 0 30px rgba(0,0,0,.35)}
+    .chat-history.open{transform:none}
+    .chat-layout.hist-collapsed .chat-history{display:flex}
+    .chat-head .badge{font-size:11px;padding:2px 7px}
+    .chat-head-name{font-size:14px}
+    .bubble .in{max-width:92%}
     .btn,.chip{min-height:40px}
     .tabs button{min-height:36px}
   }
@@ -234,24 +338,52 @@
     .main{margin-left:0;padding:14px 12px 110px}
     .metrics{grid-template-columns:1fr 1fr}
     .grid2{grid-template-columns:1fr}
-    .topbar{padding:10px 14px}
-    .topbar .titles h1{font-size:17px}
-    .bottomnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:40;background:var(--on-dark);border-top:1px solid var(--border);padding:6px 4px calc(6px + env(safe-area-inset-bottom));justify-content:space-around}
+    .topbar{padding:10px 12px;gap:8px}
+    .topbar .titles h1{font-size:20px}
+    .topbar .titles p{display:none}
+    .topbar .badge{font-size:11px;padding:2px 7px}
+    .bottomnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:40;background:var(--bg-2);border-top:1px solid var(--border);padding:6px 4px calc(6px + env(safe-area-inset-bottom));justify-content:space-around}
     .bottomnav button{flex:1;background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;font-weight:600;color:var(--muted);padding:4px 0}
-    .bottomnav button.active{color:var(--blue)}
-    .sheet{position:fixed;left:0;right:0;bottom:0;z-index:50;background:var(--on-dark);border-radius:var(--radius-lg) var(--radius-lg) 0 0;box-shadow:0 -8px 30px rgba(0,0,0,.25);padding:10px 14px calc(18px + env(safe-area-inset-bottom));max-height:70vh;overflow-y:auto}
+    .bottomnav button.active{color:var(--accent-2)}
+    .sheet{position:fixed;left:0;right:0;bottom:0;z-index:50;background:var(--surface);border-radius:var(--radius-lg) var(--radius-lg) 0 0;box-shadow:0 -8px 30px rgba(0,0,0,.25);padding:10px 14px calc(18px + env(safe-area-inset-bottom));max-height:70vh;overflow-y:auto}
     .sheet.open{display:block}
     .sheet .grab{width:40px;height:4px;border-radius:2px;background:var(--line);margin:2px auto 10px}
     .sheet button{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:none;border:0;padding:12px 8px;font-size:15px;font-weight:600;color:var(--ink);border-bottom:1px solid var(--bg)}
-    .sheet button svg{color:var(--blue)}
-    .scrim{position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:45;display:none}
+    .sheet button svg{color:var(--accent-2)}
+    .scrim{position:fixed;inset:0;background:rgba(4,8,18,.65);z-index:45;display:none}
     .scrim.open{display:block}
     .kv{grid-template-columns:120px 1fr}
   }
   @media (min-width: 900px){
     .bottomnav,.sheet,.scrim{display:none !important}
   }
+
+  /* ---------- Dark-theme extras: typography polish, RTL/Urdu, native controls ---------- */
+  ::selection{background:rgba(49,94,251,.45);color:var(--on-dark)}
+  ::placeholder{color:var(--muted);opacity:1}
+  select option{background:var(--input);color:var(--ink)}
+  button{-webkit-tap-highlight-color:transparent}
+  input[type=file]{color:var(--ink);font-size:14px}
+  input[type=range]{accent-color:var(--accent)}
+  input[type=radio],input[type=checkbox]{accent-color:var(--accent)}
+  .card,.metric,.postcard,.fbprev,.btn,.chip,.tabs button,.sheet,.bottomnav,.topbar,.login-card,.pp-modal,.pp-overlay-panel{transition:background-color .15s ease,border-color .15s ease,color .15s ease}
+  .chatlog::-webkit-scrollbar,.side-nav::-webkit-scrollbar{width:8px}
+  .chatlog::-webkit-scrollbar-thumb,.side-nav::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px}
+  .chatlog::-webkit-scrollbar-track,.side-nav::-webkit-scrollbar-track{background:transparent}
+  /* Roman Urdu + English + Urdu: bidi handling for dir="auto" text (chat agent adds dir="auto" per message) */
+  [dir="auto"]{unicode-bidi:plaintext}
+  [dir="rtl"]{font-family:"Noto Nastaliq Urdu","Inter",system-ui,sans-serif;line-height:1.9}
+  :lang(ur){font-family:"Noto Nastaliq Urdu","Inter",system-ui,sans-serif;line-height:1.9}
+  .bubble[dir="rtl"] .in,.bubble .in[dir="rtl"]{text-align:right}
+  input[dir="auto"],textarea[dir="auto"]{text-align:start}
 </style>
+<script>
+/* Appearance (Settings → Dark theme): dark by default, persisted in localStorage 'fb_theme' ('dark'|'light').
+   Isolated helper — does not read or write fb_chat_history / fb_admin_token / fb_hf_token. */
+(function(){try{var t=localStorage.getItem('fb_theme');if(t!=='dark'&&t!=='light')t='dark';document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','dark');}})();
+function setTheme(t){try{localStorage.setItem('fb_theme',t);}catch(e){}document.documentElement.setAttribute('data-theme',t);}
+document.addEventListener('DOMContentLoaded',function(){var s=document.getElementById('themeSwitch');if(s)s.checked=(document.documentElement.getAttribute('data-theme')!=='light');});
+</script>
 </head>
 <body>
 
@@ -289,7 +421,7 @@
 
   <div class="topbar">
     <div class="titles"><h1 id="topTitle">Overview</h1><p id="topSub">Your Page at a glance</p></div>
-    <div class="gsearch"><span class="gicon">⌕</span><input type="text" id="globalSearch" placeholder="Search posts, drafts, comments…" autocomplete="off" oninput="onGlobalSearchInput(this.value)" onfocus="openSearchOverlay()"></div>
+    <div class="gsearch"><span class="gicon">⌕</span><input type="text" id="globalSearch" dir="auto" placeholder="Search posts, drafts, comments…" autocomplete="off" oninput="onGlobalSearchInput(this.value)" onfocus="openSearchOverlay()"></div>
     <button class="notif-bell" id="notifBell" onclick="nav('notifications')" title="Notifications">🔔<span class="ncount" id="notifCount" style="display:none">0</span></button>
     <span class="badge gray" id="connBadge">Checking…</span>
     <span class="badge gray" id="agentBadge">Checking…</span>
@@ -335,22 +467,44 @@
 
     <!-- ============ 2. AI AGENT ============ -->
     <section class="page" id="page-agent">
-      <div class="card">
-        <div class="row between">
-          <div><h2>AI Agent — command center</h2><p class="sub">Type an instruction like you talk to Muse. The agent does the work and tells you what happened.</p></div>
-          <button class="btn ghost sm" onclick="clearChat()">Clear chat</button>
+      <div class="chat-layout" id="chatLayout">
+        <aside class="chat-history" id="chatHistoryPanel" aria-label="Chat history">
+          <div class="chat-hist-head">
+            <button class="btn sm" onclick="createNewChat()">＋ New Chat</button>
+            <button class="btn ghost sm" onclick="toggleHistoryPanel()" aria-label="Close history">✕</button>
+          </div>
+          <div class="chat-hist-search"><input type="text" id="chatHistSearch" dir="auto" placeholder="Search chats…" autocomplete="off" oninput="renderHistoryList()"></div>
+          <div class="chat-hist-list" id="chatHistList"></div>
+          <div class="chat-hist-foot muted">Chats sirf is phone par save hoti hain — server par nahi.</div>
+        </aside>
+        <div class="chat-shell">
+          <div class="chat-main">
+            <div class="chat-head">
+              <button class="btn ghost sm" id="chatHistBtn" onclick="toggleHistoryPanel()" title="Chat history">☰</button>
+              <div class="chat-head-titles"><div class="chat-head-name">AutoPilot AI</div><div class="chat-head-sub" id="chatSessionTitle">New chat</div></div>
+              <span class="badge navy" id="chatStatusBadge">Agent: checking…</span>
+              <button class="btn sm" id="chatNewBtn" onclick="createNewChat()">＋ New Chat</button>
+            </div>
+            <div class="chat-warn" id="chatPendingWarn"><span>⚠️</span><span class="grow" id="chatPendingWarnText"></span><button class="btn ghost sm" id="chatPendingWarnGo" onclick="goToPendingDeleteSession()">Us session mein jao</button><button class="btn ghost sm" onclick="dismissPendingDeleteWarn()">✕</button></div>
+            <div id="chatQuotaHost"></div>
+            <div class="chat-scroll-wrap">
+              <div class="chatlog" id="chatLog"></div>
+              <button class="btn ghost sm jump-latest" id="jumpLatest" onclick="jumpToLatest()">↓ Latest</button>
+            </div>
+            <div class="chat-composer">
+              <div class="chips" id="chatChips"></div>
+              <div class="chatinput">
+                <input type="text" id="chatInput" dir="auto" enterkeyhint="send" inputmode="text" placeholder="Yahan likho… jaise: Sabr par post karo" onkeydown="if(event.key==='Enter')sendChat()">
+                <button class="btn" id="chatSendBtn" onclick="sendChat()">Bhejo</button>
+              </div>
+              <div class="row chat-cancel-row" id="chatCancelRow"><button class="btn danger sm" onclick="cancelChat()">✕ Cancel</button><span class="muted" id="chatCancelNote">Request chal rahi hai…</span></div>
+              <div class="row" id="chatRetryRow" style="display:none;margin-top:8px"><button class="btn ghost sm" onclick="retryChat()">↻ Retry last message</button></div>
+              <p class="muted" style="margin-top:8px"><span id="chatStatusNote"></span>Delete karne se pehle agent hamesha poochta hai aur post ka naam batata hai. Bulk delete (purani posts): agent pehle list dikhata hai aur "Haan" ka wait karta hai — <b>aaj ki posts bulk delete se mehfooz hain</b> (wo submission ke liye hain).</p>
+            </div>
+          </div>
         </div>
-        <div class="row" style="margin-bottom:10px"><span class="badge navy" id="chatStatusBadge">Agent: checking…</span><span class="muted" id="chatStatusNote"></span></div>
-        <div class="chatlog" id="chatLog"></div>
-        <div class="chips" id="chatChips"></div>
-        <div class="chatinput">
-          <input type="text" id="chatInput" placeholder="Yahan likho… jaise: Sabr par post karo" onkeydown="if(event.key==='Enter')sendChat()">
-          <button class="btn" id="chatSendBtn" onclick="sendChat()">Bhejo</button>
-        </div>
-        <div class="row chat-cancel-row" id="chatCancelRow"><button class="btn danger sm" onclick="cancelChat()">✕ Cancel</button><span class="muted" id="chatCancelNote">Request chal rahi hai…</span></div>
-        <div class="row" id="chatRetryRow" style="display:none;margin-top:8px"><button class="btn ghost sm" onclick="retryChat()">↻ Retry last message</button></div>
-        <p class="muted" style="margin-top:10px">Delete karne se pehle agent hamesha poochta hai aur post ka naam batata hai. Bulk delete (purani posts): agent pehle list dikhata hai aur "Haan" ka wait karta hai — <b>aaj ki posts bulk delete se mehfooz hain</b> (wo submission ke liye hain).</p>
       </div>
+      <div class="chat-hist-scrim" id="chatHistScrim" onclick="toggleHistoryPanel(true)"></div>
       <div class="card">
         <h2>Auto-posting</h2>
         <p class="sub">The agent posts by itself from the queue (one item per run). Pause stops it immediately.</p>
@@ -577,6 +731,10 @@
         <div class="setting-row"><div><div class="t">Delete confirmation</div><div class="d">Every delete asks for confirmation first and names the post.</div></div><span class="badge green">Always on</span></div>
       </div>
       <div class="card">
+        <h2>Appearance</h2>
+        <div class="setting-row"><div><div class="t">Dark theme</div><div class="d">Dark is the default. Turn it off for the light theme.</div></div><label class="switch"><input type="checkbox" id="themeSwitch" checked onchange="setTheme(this.checked?'dark':'light')"><span class="sl"></span></label></div>
+      </div>
+      <div class="card">
         <h2>Account / system info</h2>
         <div id="setSys"><p class="muted">Loading…</p></div>
       </div>
@@ -643,11 +801,11 @@
   <!-- Mobile bottom nav -->
   <nav class="bottomnav" id="bottomNav"></nav>
   <div class="scrim" id="scrim" onclick="closeSheet()"></div>
-  <div class="sheet" id="menuSheet"><div class="grab"></div><div id="sheetNav"></div><button onclick="logout()" style="color:var(--red)">⎋ Log out</button></div>
+  <div class="sheet" id="menuSheet"><div class="grab"></div><div id="sheetNav"></div><button onclick="logout()" style="color:var(--red-text)">⎋ Log out</button></div>
   <div class="pp-overlay" id="searchOverlay" onclick="if(event.target===this)closeSearchOverlay()">
     <div class="pp-overlay-panel">
       <div class="row between"><h2 style="font-size:17px">Search</h2><button class="btn ghost sm" onclick="closeSearchOverlay()">✕ Close</button></div>
-      <div class="gsearch mobile" style="margin-top:10px"><span class="gicon">⌕</span><input type="text" id="globalSearchOverlay" placeholder="Search posts, drafts, comments…" autocomplete="off" oninput="onGlobalSearchInput(this.value,true)"></div>
+      <div class="gsearch mobile" style="margin-top:10px"><span class="gicon">⌕</span><input type="text" id="globalSearchOverlay" dir="auto" placeholder="Search posts, drafts, comments…" autocomplete="off" oninput="onGlobalSearchInput(this.value,true)"></div>
       <div class="tabs" id="searchTypeTabs" style="margin-top:12px"></div>
       <div id="searchResults" style="margin-top:8px"><p class="muted">Type at least 2 characters to search.</p></div>
       <div class="row" id="searchMoreRow" style="display:none;margin-top:10px"><button class="btn ghost sm" onclick="loadMoreSearch()">Load more</button></div>
@@ -787,7 +945,7 @@ function showQuotaFromError(errObj, container){
   quotaState[provider] = { retryAfterSeconds: errObj.retryAfterSeconds || null, at: Date.now() };
   const host = container || document.getElementById('composeStatus') || document.body;
   const div = document.createElement('div');
-  if(host && host.id) PP.quotaNotice(div, { provider, retryAfterSeconds: errObj.retryAfterSeconds || null, detail: errObj.detail || errObj.error || 'Quota exhausted.', temporary: !!errObj.retryAfterSeconds });
+  if(host && host.id) PP.QuotaLimitNotice(div, { provider, retryAfterSeconds: errObj.retryAfterSeconds || null, detail: errObj.detail || errObj.error || 'Quota exhausted.', temporary: !!errObj.retryAfterSeconds });
   if(host && host.parentNode && div.firstChild) host.parentNode.insertBefore(div.firstChild, host);
   PP.lockForQuota(provider);
   return true;
@@ -808,7 +966,7 @@ function setMsg(t, ok) {
 }
 
 let lastApiError = '';
-async function api(path, opts) {
+async function api(path, opts, quotaHost) {
   const ctrl = PP.cancelToken();
   const timer = setTimeout(() => ctrl.abort(), 50000);
   try {
@@ -824,7 +982,7 @@ async function api(path, opts) {
       const raw = (data.detail || data.error || 'Error') + '';
       const friendly = /429/.test(raw) ? 'Gemini ka quota khatam ho gaya hai — thodi der baad phir try karo.' : (data.reply || raw);
       lastApiError = friendly; setMsg(friendly);
-      showQuotaFromError(lastApiErrorObj, null);
+      showQuotaFromError(lastApiErrorObj, quotaHost || null);
       return null;
     }
     lastApiError = ''; lastApiErrorObj = null;
@@ -863,6 +1021,7 @@ function nav(id) {
   document.querySelectorAll('[data-page]').forEach(b => b.classList.toggle('active', b.getAttribute('data-page') === id));
   window.scrollTo({ top: 0 });
   if (!loadedPages[id]) { loadedPages[id] = true; (PAGE_LOADERS[id] || (() => {}))(); }
+  if (id === 'agent') { setTimeout(function() { if (typeof chatNearBottom === 'function' && chatNearBottom()) chatScrollToBottom(); }, 60); }
 }
 
 /* ---------- Login ---------- */
@@ -1135,49 +1294,552 @@ function buildChatChips() {
     '<button class="chip" onclick="chatQuick(\'' + c.replace(/'/g, "\\'") + '\')">' + esc(c) + '</button>'
   ).join('');
 }
-function chatBubble(who, text) {
+/* ================= AI Agent chat — ChatGPT-style sessions (Phases 3–8) ================= */
+/* Session store (localStorage ONLY — there is no server DB for chats):
+   fb_chat_sessions = [{id, title, createdAt, updatedAt,
+     messages:[{who:'you'|'agent', text, ts, log?}], pendingDelete?}]
+   fb_chat_active = current session id
+   fb_chat_sessions_migrated = '1' once the legacy fb_chat_history migration ran
+   fb_chat_pending_delete = {sessionId, title, at} while a delete confirmation is
+     unanswered in ANOTHER session (the server's pendingChatAction is GLOBAL,
+     not per-session — a bare "haan" anywhere executes it; see delete safety).
+   The legacy key fb_chat_history is NEVER written or deleted — it stays as a
+   backup after the one-time migration. */
+const CHAT_STORE_KEYS = { sessions: 'fb_chat_sessions', active: 'fb_chat_active', migrated: 'fb_chat_sessions_migrated', pendingDelete: 'fb_chat_pending_delete' };
+let chatSessions = [];
+let chatActiveId = null;
+let chatScrollBound = false;
+let chatPendingWarnDismissed = false;
+let chatInFlight = false, chatAbort = null, lastChatMsg = '', chatJobId = null;
+let chatTypingEl = null;
+let chatToolCard = null, chatToolWf = null, chatToolSteps = [], chatStepLog = [];
+let renameTargetId = null;
+
+function newChatId() { return 'c_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+function loadSessionsFromStore() { try { const a = JSON.parse(localStorage.getItem(CHAT_STORE_KEYS.sessions) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+function saveSessions() {
+  try {
+    chatSessions.sort(function(a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0); });
+    if (chatSessions.length > 50) chatSessions = chatSessions.slice(0, 50);
+    chatSessions.forEach(function(s) { if (s.messages && s.messages.length > 100) s.messages = s.messages.slice(-100); });
+    localStorage.setItem(CHAT_STORE_KEYS.sessions, JSON.stringify(chatSessions));
+    if (chatActiveId) localStorage.setItem(CHAT_STORE_KEYS.active, chatActiveId);
+  } catch (e) {}
+}
+function getActiveSession() { return chatSessions.find(function(s) { return s.id === chatActiveId; }) || null; }
+
+/* ---------- Scroll architecture (Phase 4) ---------- */
+function chatLogEl() { return document.getElementById('chatLog'); }
+function chatNearBottom() { const log = chatLogEl(); if (!log) return true; return log.scrollHeight - log.scrollTop - log.clientHeight < 90; }
+function chatScrollToBottom() { const log = chatLogEl(); if (log) log.scrollTop = log.scrollHeight; hideJumpLatest(); }
+function showJumpLatest() { const b = document.getElementById('jumpLatest'); if (b) b.classList.add('show'); }
+function hideJumpLatest() { const b = document.getElementById('jumpLatest'); if (b) b.classList.remove('show'); }
+function jumpToLatest() { chatScrollToBottom(); }
+function chatMaybeScroll() { if (chatNearBottom()) chatScrollToBottom(); else showJumpLatest(); }
+function bindChatScroll() {
+  if (chatScrollBound) return;
+  const log = chatLogEl(); if (!log) return;
+  chatScrollBound = true;
+  log.addEventListener('scroll', function() { if (chatNearBottom()) hideJumpLatest(); });
+}
+
+/* ---------- Safe minimal markdown for AI replies (Phase 7) ----------
+   HTML is escaped FIRST (esc), then only our own safe tags are injected:
+   bold, italic, inline code, headings, lists, fenced code, links. Links are
+   restricted to http(s):// so no javascript: / data: URL can ever be injected. */
+function mdInline(s) {
+  s = s.replace(/`([^`\n]+)`/g, '<code>$1</code>');
+  s = s.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+  s = s.replace(/(^|[^*\w])\*([^*\n]+)\*/g, '$1<i>$2</i>');
+  s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, function(m, t, u) { return '<a href="' + u + '" target="_blank" rel="noopener">' + t + '</a>'; });
+  s = s.replace(/(^|[\s(])(https?:\/\/[^\s<]+)/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>');
+  return s;
+}
+function renderMarkdown(src) {
+  const lines = String(src == null ? '' : src).split('\n');
+  let html = '', para = [], listType = null, listItems = [], inCode = false, codeLines = [];
+  function flushPara() { if (para.length) { html += '<p>' + para.map(function(l) { return mdInline(esc(l)); }).join('<br>') + '</p>'; para = []; } }
+  function flushList() { if (listType) { html += '<' + listType + '>' + listItems.map(function(it) { return '<li>' + mdInline(esc(it)) + '</li>'; }).join('') + '</' + listType + '>'; listType = null; listItems = []; } }
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (inCode) {
+      if (/^```/.test(line)) { html += '<pre><code>' + esc(codeLines.join('\n')) + '</code></pre>'; inCode = false; codeLines = []; }
+      else codeLines.push(line);
+      continue;
+    }
+    if (/^```/.test(line)) { flushPara(); flushList(); inCode = true; codeLines = []; continue; }
+    const h = line.match(/^(#{1,4})\s+(.*)$/);
+    if (h) { flushPara(); flushList(); const lvl = h[1].length + 1; html += '<h' + lvl + '>' + mdInline(esc(h[2])) + '</h' + lvl + '>'; continue; }
+    const ul = line.match(/^\s*[-*•]\s+(.*)$/);
+    const ol = line.match(/^\s*\d+[.)]\s+(.*)$/);
+    if (ul || ol) {
+      flushPara();
+      const t = ul ? 'ul' : 'ol';
+      if (listType && listType !== t) flushList();
+      listType = t; listItems.push(ul ? ul[1] : ol[1]);
+      continue;
+    }
+    if (/^\s*$/.test(line)) { flushPara(); flushList(); continue; }
+    para.push(line);
+  }
+  if (inCode) html += '<pre><code>' + esc(codeLines.join('\n')) + '</code></pre>';
+  flushPara(); flushList();
+  return html || '<p>' + mdInline(esc(String(src == null ? '' : src))) + '</p>';
+}
+
+/* ---------- Message rendering (Phase 7) ---------- */
+function addMsgMeta(el, ts) {
+  const m = document.createElement('div');
+  m.className = 'msg-meta';
+  m.textContent = fmtDate(ts || Date.now());
+  el.appendChild(m);
+}
+function addMsgActions(el, who) {
+  const row = document.createElement('div');
+  row.className = 'msg-actions';
+  const copyBtn = document.createElement('button');
+  copyBtn.type = 'button'; copyBtn.textContent = '⧉ Copy';
+  copyBtn.onclick = function() { copyMsgText(el); };
+  row.appendChild(copyBtn);
+  if (who === 'agent') {
+    const rg = document.createElement('button');
+    rg.type = 'button'; rg.textContent = '↻ Regenerate';
+    rg.onclick = function() { regenerateMsg(el); };
+    row.appendChild(rg);
+  }
+  el.appendChild(row);
+}
+function copyMsgText(el) {
+  const text = el.dataset.raw || el.textContent || '';
+  function done() { setMsg('Copied.', true); }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(done, function() { fallbackCopy(text); done(); });
+  } else { fallbackCopy(text); done(); }
+  function fallbackCopy(t) {
+    const ta = document.createElement('textarea');
+    ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } catch (e) {}
+    ta.remove();
+  }
+}
+function regenerateMsg(el) {
+  if (chatInFlight) return;
+  const s = getActiveSession(); if (!s) return;
+  const last = s.messages[s.messages.length - 1];
+  if (!last || last.who !== 'agent' || last.text !== el.dataset.raw) { setMsg('Sirf aakhri jawab regenerate ho sakta hai.'); return; }
+  const prompt = el.dataset.prompt || lastChatMsg;
+  if (!prompt) return;
+  s.messages.pop();
+  el.remove();
+  saveChatHistory();
+  sendChat(prompt, { replay: true });
+}
+function chatBubble(who, text, opts) {
+  opts = opts || {};
+  const log = chatLogEl();
+  const stick = opts.scroll === false ? false : chatNearBottom();
   const el = document.createElement('div');
-  el.className = 'bubble ' + who;
+  el.className = 'bubble ' + who + (opts.typing ? ' typing' : '');
+  el.setAttribute('dir', 'auto');
   const inner = document.createElement('span');
   inner.className = 'in';
-  inner.textContent = text;
+  if (who === 'agent' && opts.md) inner.innerHTML = renderMarkdown(text);
+  else inner.textContent = text;
   el.appendChild(inner);
-  const log = document.getElementById('chatLog');
-  log.appendChild(el);
-  log.scrollTop = log.scrollHeight;
+  if (opts.raw != null) el.dataset.raw = opts.raw;
+  if (opts.prompt) el.dataset.prompt = opts.prompt;
+  if (opts.ts && !opts.typing) addMsgMeta(el, opts.ts);
+  if (log) log.appendChild(el);
+  if (stick) chatScrollToBottom();
+  // QA fix: also show it for the user's own bubble — sending while scrolled
+  // up previously gave zero visible feedback until the first AI delta.
+  else if (!opts.typing) showJumpLatest();
   return el;
+}
+function finalizeAgentBubble(bubbleEl, text, prompt) {
+  bubbleEl.classList.remove('typing');
+  bubbleEl.innerHTML = '';
+  const inner = document.createElement('span');
+  inner.className = 'in';
+  inner.innerHTML = renderMarkdown(text);
+  bubbleEl.appendChild(inner);
+  bubbleEl.dataset.raw = text;
+  if (prompt) bubbleEl.dataset.prompt = prompt;
+  addMsgMeta(bubbleEl, Date.now());
+  addMsgActions(bubbleEl, 'agent');
+  chatMaybeScroll();
+}
+
+/* ---------- Research / tool card (Phase 6) ----------
+   Steps live in a compact collapsible card OUTSIDE the message text.
+   The typing bubble only ever shows the current status line. Detailed step
+   logs are also stored on the session message record (rec.log), not inline. */
+function toolCardEnsure() {
+  if (chatToolCard) return chatToolCard;
+  const log = chatLogEl(); if (!log) return null;
+  const card = document.createElement('div');
+  card.className = 'tool-card';
+  card.innerHTML = '<div class="tool-head"><span class="tool-pill">Working</span><span class="tool-label">Kaam kar raha hun…</span></div>' +
+    '<details><summary>Steps</summary><div class="tool-steps"></div></details>';
+  if (chatTypingEl && chatTypingEl.isConnected) log.insertBefore(card, chatTypingEl);
+  else log.appendChild(card);
+  chatToolCard = card;
+  return card;
+}
+function toolCardSet(label, state) {
+  const card = toolCardEnsure(); if (!card) return;
+  if (label) card.querySelector('.tool-label').textContent = label;
+  const pill = card.querySelector('.tool-pill');
+  pill.textContent = state === 'done' ? 'Completed' : state === 'failed' ? 'Failed' : 'Working';
+  card.classList.toggle('done', state === 'done');
+  card.classList.toggle('failed', state === 'failed');
+}
+function toolCardStep(label, state) {
+  const card = toolCardEnsure(); if (!card) return;
+  let idx = chatToolSteps.indexOf(label);
+  if (idx === -1) { chatToolSteps.push(label); idx = chatToolSteps.length - 1; chatToolWf = PP.workflow(card.querySelector('.tool-steps'), chatToolSteps); }
+  const entry = chatStepLog.find(function(s) { return s.label === label; });
+  if (entry) entry.state = state || 'active'; else chatStepLog.push({ label: label, state: state || 'active' });
+  if (chatToolWf) {
+    for (let i = 0; i < chatToolSteps.length; i++) {
+      if (i < idx) chatToolWf.set(i, 'done');
+      else if (i === idx) chatToolWf.set(i, state === 'done' ? 'done' : state === 'failed' ? 'failed' : 'active');
+    }
+  }
+}
+function toolCardFinish(state) {
+  if (!chatToolCard) return;
+  toolCardSet(null, state);
+  if (chatToolWf) {
+    for (let i = 0; i < chatToolSteps.length; i++) {
+      const st = (state === 'failed' && i === chatToolSteps.length - 1) ? 'failed' : 'done';
+      chatToolWf.set(i, st);
+    }
+  }
+  const d = chatToolCard.querySelector('details'); if (d) d.open = false;
+  chatToolCard = null; chatToolWf = null; chatToolSteps = [];
+}
+function chatStageLabel(stage, label) {
+  if (label) return label;
+  const m = { thinking: 'Soch raha hun…', searching: 'Searching…', researching: 'Researching…', working: 'Kaam kar raha hun…', executing: 'Kar raha hun…', generating: 'Generating…', publishing: 'Publishing…', responding: 'Jawab likh raha hun…' };
+  return m[stage] || 'Kaam kar raha hun…';
+}
+
+/* ---------- Session store, titles, migration (Phase 5) ---------- */
+function titleFromMessage(text) {
+  const t = String(text || '').trim();
+  const l = t.toLowerCase();
+  if (/comment/.test(l)) return 'Facebook Comments Management';
+  if (/trend/.test(l)) return 'Trending Topic Research';
+  if (/edit/.test(l)) return 'Post Editing';
+  if (/status|activity|report/.test(l)) return 'Daily Page Report';
+  if (/sabr|islamic|viral/.test(l)) return 'Viral Islamic Post';
+  if (/schedul/.test(l)) return 'Scheduled Posts';
+  const first = t.split('\n')[0];
+  return first.length > 32 ? first.slice(0, 32).trim() + '…' : (first || 'New chat');
+}
+/* Step/stage labels that leaked into the OLD DOM-scraped history (the typing
+   bubble's wfBox + status text were saved as part of the agent reply).
+   Migration strips these exact strings — best effort, documented. */
+const LEGACY_STEP_STRINGS = [
+  'Title + description likhna', 'Facebook par publish karna', 'Draft save karna',
+  'Facebook par schedule karna', 'Comments parhna', 'Jawab dena', 'Page status parhna',
+  'Page data parhna', 'Web trends dhoondhna', 'Topics banana', 'Queue mein dalna',
+  'Queue se agla post publish karna', 'Pause karna', 'Resume karna', 'Post dhoondhna',
+  'Edit karna', 'Purani posts list karna', 'Posts delete karna', 'Jawab likhna',
+  'Cancel karna', 'Soch raha hun…', 'Kaam kar raha hun…', 'Samajh raha hoon...',
+  'Jawab likh raha hoon...', 'Kar raha hoon...', 'Post dhoondh raha hoon...',
+  'Purani posts ki list bana raha hun…', 'Comments check kar raha hun…',
+  'Trending dekh raha hun…', 'Page ki status dekh raha hun…', 'Post likh raha hun…'
+];
+function cleanMigratedText(t) {
+  let s = String(t || '');
+  LEGACY_STEP_STRINGS.forEach(function(x) { if (x) s = s.split(x).join(''); });
+  s = s.replace(/⚙️/g, '');
+  return s.replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
 }
 function readChatHistory() {
   try { return JSON.parse(localStorage.getItem('fb_chat_history') || '[]'); } catch (e) { return []; }
 }
-function saveChatHistory() {
-  try {
-    const items = [...document.querySelectorAll('#chatLog > div.bubble')].map(d => ({ who: d.classList.contains('you') ? 'you' : 'agent', text: d.textContent }));
-    localStorage.setItem('fb_chat_history', JSON.stringify(items.slice(-30)));
-  } catch (e) {}
+/* One-time migration: legacy fb_chat_history -> a session in the new store.
+   Guarded by fb_chat_sessions_migrated so it can NEVER create duplicates on
+   later loads. The old key is left untouched as a backup. */
+function migrateLegacyHistory() {
+  try { if (localStorage.getItem(CHAT_STORE_KEYS.migrated) === '1') return false; } catch (e) { return false; }
+  const legacy = readChatHistory();
+  if (Array.isArray(legacy) && legacy.length) {
+    const messages = legacy.map(function(m) {
+      return { who: m.who === 'you' ? 'you' : 'agent', text: cleanMigratedText(m.text || ''), ts: Date.now() };
+    }).filter(function(m) { return m.text; });
+    if (messages.length) {
+      const firstUser = messages.find(function(m) { return m.who === 'you'; });
+      const s = { id: newChatId(), title: firstUser ? titleFromMessage(firstUser.text) : 'Purani chat', createdAt: Date.now(), updatedAt: Date.now(), messages: messages.slice(-30), pendingDelete: false };
+      chatSessions.unshift(s);
+      chatActiveId = s.id;
+    }
+  }
+  try { localStorage.setItem(CHAT_STORE_KEYS.migrated, '1'); } catch (e) {}
+  return true;
 }
 function loadChatHistory() {
-  const items = readChatHistory();
-  if (!items.length) { chatBubble('agent', 'Salam! Main tumhara Page agent hun. Mujhe likho — jaise "Sabr par post karo" ya "comments check karo".'); return; }
-  items.forEach(m => chatBubble(m.who, m.text));
+  chatSessions = loadSessionsFromStore();
+  let savedActive = null;
+  try { savedActive = localStorage.getItem(CHAT_STORE_KEYS.active); } catch (e) {}
+  const migratedNew = migrateLegacyHistory();
+  if (!chatSessions.length) {
+    const s = { id: newChatId(), title: 'New chat', createdAt: Date.now(), updatedAt: Date.now(), messages: [], pendingDelete: false };
+    chatSessions = [s]; chatActiveId = s.id;
+  } else if (!migratedNew && savedActive && chatSessions.some(function(s) { return s.id === savedActive; })) {
+    chatActiveId = savedActive;
+  } else if (!chatActiveId || !chatSessions.some(function(s) { return s.id === chatActiveId; })) {
+    chatActiveId = chatSessions[0].id;
+  }
+  saveSessions();
+  bindChatScroll();
+  renderActiveSession();
+  renderHistoryList();
+  updatePendingDeleteWarn();
+}
+/* Saves from the SESSION MODEL — never from the bubble DOM (the old scraper
+   saved workflow step labels into history). Called after every message. */
+function saveChatHistory() {
+  const s = getActiveSession();
+  if (s) s.updatedAt = Date.now();
+  saveSessions();
+  renderHistoryList();
+}
+function renderActiveSession() {
+  const s = getActiveSession();
+  const log = chatLogEl();
+  if (log) log.innerHTML = '';
+  hideJumpLatest();
+  const titleEl = document.getElementById('chatSessionTitle');
+  if (titleEl) titleEl.textContent = s ? s.title : 'New chat';
+  if (!s) return;
+  if (!s.messages.length) {
+    const g = chatBubble('agent', 'Salam! Main tumhara Page agent hun. Mujhe likho — jaise "Sabr par post karo" ya "comments check karo".', { scroll: false });
+    g.dataset.greeting = '1';
+    hideJumpLatest(); // QA fix: the greeting must not trigger "Jump to latest"
+    return;
+  }
+  let lastUserText = '';
+  s.messages.forEach(function(m) {
+    if (m.who === 'you') { chatBubble('you', m.text, { ts: m.ts, scroll: false }); lastUserText = m.text; }
+    else {
+      const b = chatBubble('agent', m.text, { md: true, raw: m.text, ts: m.ts, prompt: lastUserText, scroll: false });
+      addMsgActions(b, 'agent');
+    }
+  });
+  chatScrollToBottom();
+}
+function createNewChat() {
+  if (chatInFlight) { setMsg('Pehle request khatam hone do, ya Cancel karo.'); return; }
+  const s = { id: newChatId(), title: 'New chat', createdAt: Date.now(), updatedAt: Date.now(), messages: [], pendingDelete: false };
+  chatSessions.unshift(s);
+  chatActiveId = s.id;
+  chatPendingWarnDismissed = false;
+  saveSessions();
+  renderActiveSession();
+  renderHistoryList();
+  updatePendingDeleteWarn();
+  closeHistoryDrawer();
+  const inp = document.getElementById('chatInput'); if (inp) inp.focus();
+}
+function openSession(id) {
+  if (chatInFlight) { setMsg('Pehle request khatam hone do, ya Cancel karo.'); return; }
+  if (id === chatActiveId) { closeHistoryDrawer(); return; }
+  if (!chatSessions.some(function(x) { return x.id === id; })) return;
+  chatActiveId = id;
+  chatPendingWarnDismissed = false;
+  saveSessions();
+  renderActiveSession();
+  renderHistoryList();
+  updatePendingDeleteWarn();
+  closeHistoryDrawer();
+}
+function deleteSession(id) {
+  const s = chatSessions.find(function(x) { return x.id === id; });
+  if (!s) return;
+  // QA fix: deleting the ACTIVE session mid-flight orphans the in-flight
+  // reply (sendChat keeps a stale session reference). Block it like
+  // openSession/createNewChat; deleting another session is harmless.
+  if (id === chatActiveId && chatInFlight) { setMsg('Pehle request khatam hone do, ya Cancel karo.'); return; }
+  let msg = 'Delete this chat? "' + s.title + '" — is phone se hamesha ke liye delete ho jayegi.';
+  if (s.pendingDelete) msg += '\n\nNote: is chat mein ek delete confirmation pending hai — chat delete karne se server ka pending sawaal khatam NAHI hoga; baad mein "haan" likhne se woh delete ho sakta hai. Pehle us chat mein "nahi" likh kar pending khatam karo.';
+  if (!confirm(msg)) return;
+  chatSessions = chatSessions.filter(function(x) { return x.id !== id; });
+  const marker = getPendingDeleteMarker();
+  if (marker && marker.sessionId === id) setPendingDeleteMarker(null);
+  if (chatActiveId === id) {
+    if (chatSessions.length) chatActiveId = chatSessions[0].id;
+    else { const ns = { id: newChatId(), title: 'New chat', createdAt: Date.now(), updatedAt: Date.now(), messages: [], pendingDelete: false }; chatSessions = [ns]; chatActiveId = ns.id; }
+  }
+  saveSessions();
+  renderActiveSession();
+  renderHistoryList();
+  updatePendingDeleteWarn();
+}
+function renameSession(id) {
+  const s = chatSessions.find(function(x) { return x.id === id; });
+  if (!s) return;
+  renameTargetId = id;
+  openModal('<h2>Rename chat</h2><p class="sub">Is conversation ka naam badlo.</p>' +
+    '<label for="ppRenameInput">Title</label><input type="text" id="ppRenameInput" value="' + esc(s.title) + '" maxlength="60">' +
+    '<div class="err-text" id="ppModalErr"></div>' +
+    '<div class="row" style="margin-top:14px"><button class="btn" onclick="confirmRenameSession()">Save</button>' +
+    '<button class="btn ghost" onclick="closeModal()">Cancel</button></div>');
+  const inp = document.getElementById('ppRenameInput'); if (inp) { inp.focus(); inp.select(); }
+}
+function confirmRenameSession() {
+  const inp = document.getElementById('ppRenameInput');
+  const v = inp ? inp.value.trim() : '';
+  if (!v) { modalError('Naam khaali nahi ho sakta.'); return; }
+  const s = chatSessions.find(function(x) { return x.id === renameTargetId; });
+  if (s) { s.title = v.slice(0, 60); s.updatedAt = Date.now(); }
+  renameTargetId = null;
+  closeModal();
+  saveSessions();
+  const t = document.getElementById('chatSessionTitle');
+  if (s && s.id === chatActiveId && t) t.textContent = s.title;
+  renderHistoryList();
 }
 function clearChat() {
-  if (!confirm('Clear the whole conversation? The chat history on this phone will be deleted.')) return;
-  try { localStorage.removeItem('fb_chat_history'); } catch (e) {}
-  document.getElementById('chatLog').innerHTML = '';
-  chatBubble('agent', 'Salam! Main tumhara Page agent hun. Mujhe likho — jaise "Sabr par post karo" ya "comments check karo".');
+  const s = getActiveSession();
+  if (!s || !s.messages.length) return;
+  // QA fix: clearing the active session mid-flight orphans the in-flight
+  // reply the same way deleting it does — block until it finishes/cancels.
+  if (chatInFlight) { setMsg('Pehle request khatam hone do, ya Cancel karo.'); return; }
+  if (!confirm('Clear this chat? Is conversation ke messages is phone se delete ho jayenge (doosri chats mehfooz rahengi).')) return;
+  s.messages = []; s.pendingDelete = false; s.title = 'New chat'; s.updatedAt = Date.now();
+  saveChatHistory();
+  renderActiveSession();
 }
-async function sendChat(text) {
+function pktDayStart(t) { const d = new Date((t || 0) + 5 * 60 * 60 * 1000); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()); }
+function groupSessionsByDate(list) {
+  const todayStart = pktDayStart(Date.now());
+  const buckets = [['Today', []], ['Yesterday', []], ['Previous 7 Days', []], ['Previous 30 Days', []], ['Older', []]];
+  list.forEach(function(s) {
+    const diff = Math.round((todayStart - pktDayStart(s.updatedAt || s.createdAt)) / 86400000);
+    if (diff <= 0) buckets[0][1].push(s);
+    else if (diff === 1) buckets[1][1].push(s);
+    else if (diff <= 7) buckets[2][1].push(s);
+    else if (diff <= 30) buckets[3][1].push(s);
+    else buckets[4][1].push(s);
+  });
+  return buckets.filter(function(b) { return b[1].length; }).map(function(b) { return { label: b[0], items: b[1] }; });
+}
+function renderHistoryList() {
+  const box = document.getElementById('chatHistList');
+  if (!box) return;
+  const searchEl = document.getElementById('chatHistSearch');
+  const q = searchEl ? searchEl.value.trim().toLowerCase() : '';
+  const list = chatSessions.filter(function(s) {
+    return !q || s.title.toLowerCase().indexOf(q) >= 0 || s.messages.some(function(m) { return (m.text || '').toLowerCase().indexOf(q) >= 0; });
+  });
+  if (!list.length) { box.innerHTML = '<div class="hist-empty">' + (q ? 'Kuch nahi mila.' : 'Abhi koi chat nahi hai — New Chat se shuru karo.') + '</div>'; return; }
+  let html = '';
+  groupSessionsByDate(list).forEach(function(g) {
+    html += '<div class="chat-hist-group">' + g.label + '</div>';
+    g.items.forEach(function(s) {
+      html += '<button class="hist-item' + (s.id === chatActiveId ? ' active' : '') + '" onclick="openSession(\'' + s.id + '\')">' +
+        '<span class="ht"><b>' + esc(s.title) + '</b>' +
+        '<span class="ic" title="Rename" onclick="event.stopPropagation();renameSession(\'' + s.id + '\')">✎</span>' +
+        '<span class="ic" title="Delete" onclick="event.stopPropagation();deleteSession(\'' + s.id + '\')">🗑</span></span>' +
+        '<span class="hd">' + esc(fmtDate(s.updatedAt)) + (s.pendingDelete ? ' · ⚠️ delete pending' : '') + '</span></button>';
+    });
+  });
+  box.innerHTML = html;
+}
+function toggleHistoryPanel(forceClose) {
+  const panel = document.getElementById('chatHistoryPanel');
+  const layout = document.getElementById('chatLayout');
+  const scrim = document.getElementById('chatHistScrim');
+  if (!panel) return;
+  if (window.innerWidth <= 899) {
+    const willOpen = forceClose ? false : !panel.classList.contains('open');
+    panel.classList.toggle('open', willOpen);
+    if (scrim) scrim.classList.toggle('open', willOpen);
+  } else {
+    if (forceClose) { if (layout) layout.classList.add('hist-collapsed'); }
+    else if (layout) layout.classList.toggle('hist-collapsed');
+  }
+}
+function closeHistoryDrawer() {
+  const panel = document.getElementById('chatHistoryPanel');
+  const scrim = document.getElementById('chatHistScrim');
+  if (panel) panel.classList.remove('open');
+  if (scrim) scrim.classList.remove('open');
+}
+
+/* ---------- Delete safety (Phase 5) ----------
+   The server's pendingChatAction is GLOBAL (src/store.js): a bare "haan"
+   sent from ANY session executes the pending delete of the session that
+   asked. The stateless history fallback is safe (we send only the ACTIVE
+   session's last 6), but the global pending is not — so the client tracks
+   it explicitly: when an agent reply asks a delete question, the session is
+   flagged and a marker is stored; switching away shows a warning strip in
+   the new session, and a bare approval there asks for explicit confirmation
+   first. The marker clears only when a yes/no is sent AND the server replies
+   on a success path (the pending is then resolved); cancel / network /
+   quota-error paths keep the marker (QA fix — the server may never have
+   resolved the pending there). The marker also clears when the owning
+   session is deleted (deleteSession removes it, after its own warning).
+   There is NO server
+   endpoint to cancel the pending — the user cancels it by answering "nahi"
+   in the owning session. */
+function getPendingDeleteMarker() { try { const v = JSON.parse(localStorage.getItem(CHAT_STORE_KEYS.pendingDelete) || 'null'); return v && v.sessionId ? v : null; } catch (e) { return null; } }
+function setPendingDeleteMarker(m) { try { if (m) localStorage.setItem(CHAT_STORE_KEYS.pendingDelete, JSON.stringify(m)); else localStorage.removeItem(CHAT_STORE_KEYS.pendingDelete); } catch (e) {} }
+function isDeleteQuestion(text) { return /purani posts hain|delete kar dun\?/i.test(String(text || '')); }
+function chatIsApproval(msg) {
+  // QA fix: an empty message is NOT an approval — without this guard the
+  // strip-everything logic returned true for '' (same fix in isPureApproval).
+  if (!String(msg || '').trim()) return false;
+  const stripped = String(msg || '').toLowerCase().replace(/\b(ek-ek karke|ek ek kar k|bari bari|delete kar do|delete karo|delete kar|kar do|kardo|kar dein|haan|han|yes|theek hai|ok|okay|kr do|confirm|ji|please|plz|delete)\b/g, ' ').replace(/[^a-z0-9]+/g, '').trim();
+  return stripped.length === 0;
+}
+function chatIsRefusal(msg) { return /^(nahi|nahin|no|ruko|cancel|mat karo|rehne do|ruk jao)\b/i.test(String(msg || '').trim()); }
+function updatePendingDeleteWarn() {
+  const warn = document.getElementById('chatPendingWarn');
+  const txt = document.getElementById('chatPendingWarnText');
+  if (!warn || !txt) return;
+  const marker = getPendingDeleteMarker();
+  if (!marker || marker.sessionId === chatActiveId || chatPendingWarnDismissed) { warn.classList.remove('show'); return; }
+  txt.textContent = 'Pehli chat "' + marker.title + '" mein delete ka sawaal pending hai — server abhi bhi "haan" ka wait kar raha hai. Is chat mein "haan" likhne se WOH delete ho sakta hai. Pehle us session mein ja kar "nahi" likho, ya wahan se confirm karo.';
+  warn.classList.add('show');
+}
+function dismissPendingDeleteWarn() { chatPendingWarnDismissed = true; const w = document.getElementById('chatPendingWarn'); if (w) w.classList.remove('show'); }
+function goToPendingDeleteSession() { const m = getPendingDeleteMarker(); if (m) openSession(m.sessionId); }
+
+/* ---------- Send chat (Phases 3, 4, 6, 8) ---------- */
+async function sendChat(text, opts) {
+  opts = opts || {};
   const input = document.getElementById('chatInput');
   const sendBtn = document.getElementById('chatSendBtn');
   if (chatInFlight) return;
-  const msg = (text || input.value || '').trim();
+  const msg = (text || (input ? input.value : '') || '').trim();
   if (!msg) return;
+  const session = getActiveSession();
+  if (!session) return;
+  // Delete safety: bare approval in a different session than the pending one.
+  const marker = getPendingDeleteMarker();
+  if (marker && marker.sessionId !== session.id && chatIsApproval(msg)) {
+    if (!confirm('Pehli chat "' + marker.title + '" mein ek delete pending hai. Kya tum waqai US delete ko "haan" keh rahe ho? "Cancel" dabao to kuch delete nahi hoga.')) return;
+  }
   lastChatMsg = msg;
-  const history = readChatHistory().slice(-6);
-  input.value = '';
-  chatBubble('you', msg);
-  saveChatHistory();
+  // History sent to the server: ACTIVE session only, last 6 — never mixed.
+  const history = session.messages.slice(-6).map(function(m) { return { who: m.who, text: m.text }; });
+  if (input) input.value = '';
+  if (!opts.replay) {
+    session.messages.push({ who: 'you', text: msg, ts: Date.now() });
+    if (session.title === 'New chat') session.title = titleFromMessage(msg);
+    session.updatedAt = Date.now();
+    const g = document.querySelector('#chatLog > div.bubble[data-greeting="1"]');
+    if (g) g.remove();
+    chatBubble('you', msg, { ts: Date.now() });
+    const t = document.getElementById('chatSessionTitle'); if (t) t.textContent = session.title;
+    saveChatHistory();
+  }
   chatInFlight = true;
   if (input) input.disabled = true;
   if (sendBtn) sendBtn.disabled = true;
@@ -1191,100 +1853,235 @@ async function sendChat(text) {
     : /status|activity/.test(lower) ? 'Page ki status dekh raha hun…'
     : /post|schedule/.test(lower) ? 'Post likh raha hun…'
     : 'Kaam kar raha hun…';
-  const typing = chatBubble('agent', stage0);
-  typing.classList.add('typing');
-  const statusEl = typing.firstChild;
-  const wfBox = document.createElement('div');
-  typing.appendChild(wfBox);
-  const toolEl = document.createElement('div');
-  typing.appendChild(toolEl);
-  let wf = null, wfSteps = [];
-  const finishSteps = () => { toolEl.innerHTML = ''; if (wf) for (let i = 0; i < wfSteps.length; i++) wf.set(i, 'done'); };
-  const setStage = (label) => { if (statusEl) PP.thinking(statusEl, label); };
-  const finishChat = () => {
-    chatInFlight = false; chatAbort = null; chatJobId = null;
+  let typing = chatBubble('agent', stage0, { typing: true });
+  chatTypingEl = typing;
+  let statusEl = typing.firstChild;
+  chatToolCard = null; chatToolWf = null; chatToolSteps = []; chatStepLog = [];
+  const setStage = function(label) { if (statusEl) PP.thinking(statusEl, label); };
+  const finishChat = function() {
+    chatInFlight = false; chatAbort = null; chatJobId = null; chatTypingEl = null;
     if (input) input.disabled = false;
     if (sendBtn) sendBtn.disabled = false;
     document.getElementById('chatCancelRow').classList.remove('on');
     if (input) input.focus();
   };
+  // Store the agent reply from CLEAN SSE text — never from the bubble DOM.
+  const storeAgentReply = function(text, log, opts) {
+    const rec = { who: 'agent', text: text, ts: Date.now() };
+    if (log && log.length) rec.log = log;
+    session.messages.push(rec);
+    if (isDeleteQuestion(text)) {
+      session.pendingDelete = true;
+      setPendingDeleteMarker({ sessionId: session.id, title: session.title, at: Date.now() });
+    } else if ((!opts || !opts.skipPendingClear) && (chatIsApproval(msg) || chatIsRefusal(msg))) {
+      session.pendingDelete = false;
+      setPendingDeleteMarker(null);
+      updatePendingDeleteWarn();
+    }
+    session.updatedAt = Date.now();
+    saveChatHistory();
+  };
+  const showChatQuota = function(errObj) {
+    if (!errObj) return false;
+    return showQuotaFromError(errObj, document.getElementById('chatQuotaHost'));
+  };
+  const isQuotaError = function(errObj) {
+    if (!errObj) return false;
+    const raw = (errObj.error || '') + ' ' + (errObj.detail || '');
+    return errObj.category === 'quota' || /429|quota/i.test(raw);
+  };
+  let replyStored = false;
   try {
     // Try SSE streaming first; fall back to plain /api/chat on any failure.
-    let usedStream = false, gotDelta = false, fullText = '';
+    let usedStream = false, gotDelta = false, fullText = '', finalReply = '';
     try {
-      const res = await fetch('/api/chat/stream', { method: 'POST', headers: { 'x-admin-token': token, 'Content-Type': 'application/json', 'Accept': 'text/event-stream' }, body: JSON.stringify({ message: msg, history }), signal: chatAbort.signal });
+      const res = await fetch('/api/chat/stream', { method: 'POST', headers: { 'x-admin-token': token, 'Content-Type': 'application/json', 'Accept': 'text/event-stream' }, body: JSON.stringify({ message: msg, history: history }), signal: chatAbort.signal });
       if (res.ok && (res.headers.get('content-type') || '').includes('text/event-stream')) {
         usedStream = true;
         const reader = res.body.getReader();
         const dec = new TextDecoder();
         let buf = '';
         const replyEl = document.createElement('span');
+        replyEl.className = 'in';
         while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buf += dec.decode(value, { stream: true });
+          const rd = await reader.read();
+          if (rd.done) break;
+          buf += dec.decode(rd.value, { stream: true });
           let idx;
           while ((idx = buf.indexOf('\n\n')) >= 0) {
             const chunk = buf.slice(0, idx); buf = buf.slice(idx + 2);
-            const lines = chunk.split('\n').filter(l => l.startsWith('data:'));
+            const lines = chunk.split('\n').filter(function(l) { return l.indexOf('data:') === 0; });
             if (!lines.length) continue;
             let ev = null;
-            try { ev = JSON.parse(lines.map(l => l.slice(5).trim()).join('\n')); } catch (e) { continue; }
+            try { ev = JSON.parse(lines.map(function(l) { return l.slice(5).trim(); }).join('\n')); } catch (e) { continue; }
             if (ev.jobId) chatJobId = ev.jobId;
-            if (ev.stage) setStage(ev.label || ev.stage);
+            if (ev.stage) { setStage(chatStageLabel(ev.stage, ev.label)); toolCardSet(ev.label || chatStageLabel(ev.stage, null), 'working'); }
             else if (ev.step) {
               const stepLabel = ev.label || ('Step ' + ev.step);
-              PP.tool(toolEl, stepLabel);
-              if (!wfSteps.includes(stepLabel)) { wfSteps.push(stepLabel); wf = PP.workflow(wfBox, wfSteps); }
-              if (wf) { for (let i = 0; i < ev.step - 1; i++) wf.set(i, 'done'); wf.set(ev.step - 1, ev.state === 'done' ? 'done' : ev.state === 'failed' ? 'failed' : 'active'); }
-            } else if (ev.delta) {
+              toolCardSet(stepLabel, 'working');
+              toolCardStep(stepLabel, ev.state || 'active');
+            } else if (ev.delta || ev.text) {
+              // NOTE: the server sends delta pieces as {text: "..."} (routes-admin.js
+              // send("delta", {text: piece})); the old client only read ev.delta, so
+              // deltas were silently dropped and only the final result showed.
+              // Accept both shapes so streaming displays progressively.
+              const piece = ev.delta || ev.text;
               gotDelta = true;
-              if (typing.isConnected) { typing.classList.remove('typing'); if (!typing.contains(replyEl)) { statusEl.textContent = ''; typing.appendChild(replyEl); } replyEl.textContent += ev.delta; fullText += ev.delta; }
+              if (typing.isConnected) {
+                typing.classList.remove('typing');
+                if (!typing.contains(replyEl)) { statusEl.textContent = ''; statusEl.style.display = 'none'; typing.appendChild(replyEl); }
+                replyEl.textContent += piece; fullText += piece;
+                chatMaybeScroll();
+              }
             } else if (ev.result) {
-              finishSteps();
-              if (!gotDelta && ev.result.reply) { typing.remove(); chatBubble('agent', ev.result.reply); }
-              else if (ev.result.reply && gotDelta) { /* deltas already shown */ }
-              if (ev.error) throw ev.error;
+              if (ev.error) { lastApiErrorObj = ev.error; lastApiError = ev.error.detail || ev.error.error || 'Error'; throw new Error(lastApiError); }
+              if (ev.result.reply) finalReply = ev.result.reply;
+              if (!gotDelta && finalReply) {
+                typing.remove();
+                const b = chatBubble('agent', finalReply, { md: true, raw: finalReply, ts: Date.now(), prompt: msg });
+                addMsgActions(b, 'agent');
+                storeAgentReply(finalReply, chatStepLog);
+                replyStored = true;
+              }
             } else if (ev.error) {
               lastApiErrorObj = ev.error; lastApiError = ev.error.detail || ev.error.error || 'Error';
               throw new Error(lastApiError);
             }
           }
         }
-        finishSteps();
-        if (gotDelta) { saveChatHistory(); typing.classList.remove('typing'); }
-        else if (fullText) { typing.remove(); chatBubble('agent', fullText); saveChatHistory(); }
-        else { typing.remove(); }
+        toolCardFinish('done');
+        if (gotDelta) {
+          const replyText = finalReply || fullText;
+          finalizeAgentBubble(typing, replyText, msg);
+          storeAgentReply(replyText, chatStepLog);
+          replyStored = true;
+        } else if (fullText) {
+          typing.remove();
+          const b = chatBubble('agent', fullText, { md: true, raw: fullText, ts: Date.now(), prompt: msg });
+          addMsgActions(b, 'agent');
+          storeAgentReply(fullText, chatStepLog);
+          replyStored = true;
+        } else if (!finalReply) {
+          typing.remove();
+        }
       }
     } catch (e) {
-      if (e && e.name === 'AbortError') { typing.remove(); chatBubble('agent', 'Request cancel kar di — kuch publish nahi hua.'); saveChatHistory(); finishChat(); return; }
-      if (usedStream && gotDelta) { /* partial stream already shown; treat as done */ }
-      else if (usedStream) { typing.remove(); }
-      else { /* SSE unavailable — fall through to plain chat */ }
-      if (usedStream && (gotDelta || fullText)) { finishChat(); refreshAfterChat(); return; }
-      if (usedStream) { /* stream failed before any delta: fall back below */ }
+      if (e && e.name === 'AbortError') {
+        toolCardFinish('failed');
+        typing.remove();
+        const b = chatBubble('agent', 'Request cancel kar di — kuch publish nahi hua.', { md: true, raw: 'Request cancel kar di — kuch publish nahi hua.', ts: Date.now(), prompt: msg });
+        addMsgActions(b, 'agent');
+        // QA fix: a cancel does NOT prove the server resolved a pending delete
+        // (the request may never have reached it) — keep the marker + warning.
+        storeAgentReply('Request cancel kar di — kuch publish nahi hua.', null, { skipPendingClear: true });
+        finishChat(); return;
+      }
+      if (usedStream && gotDelta) {
+        // Partial stream already shown; treat as done (never fake the rest).
+        toolCardFinish('done');
+        const replyText = finalReply || fullText;
+        finalizeAgentBubble(typing, replyText, msg);
+        storeAgentReply(replyText, chatStepLog);
+        finishChat(); refreshAfterChat(); return;
+      }
+      if (usedStream && finalReply && !replyStored) {
+        toolCardFinish('done');
+        typing.remove();
+        const b = chatBubble('agent', finalReply, { md: true, raw: finalReply, ts: Date.now(), prompt: msg });
+        addMsgActions(b, 'agent');
+        storeAgentReply(finalReply, chatStepLog);
+        finishChat(); refreshAfterChat(); return;
+      }
+      if (usedStream && replyStored) { finishChat(); refreshAfterChat(); return; }
+      if (usedStream && lastApiErrorObj && isQuotaError(lastApiErrorObj)) {
+        // Stream errored with a QUOTA error (e.g. Gemini 429) — show the proper
+        // Limit Reached notice in chat, not just a plain error bubble (Phase 8
+        // gap fix). Quota NEVER auto-retries: the plain fallback would hit the
+        // same quota, so stop here and offer manual Retry only.
+        toolCardFinish('failed');
+        showChatQuota(lastApiErrorObj);
+        typing.remove();
+        const errText = lastApiError || 'Kuch ghalat ho gaya — dobara likho.';
+        const b = chatBubble('agent', errText, { md: true, raw: errText, ts: Date.now(), prompt: msg });
+        addMsgActions(b, 'agent');
+        // QA fix: a quota error comes from Gemini, never from the pending-delete
+        // branch (which calls no AI) — the server pending is NOT resolved here.
+        storeAgentReply(errText, chatStepLog, { skipPendingClear: true });
+        document.getElementById('chatRetryRow').style.display = 'flex';
+        finishChat(); return;
+      }
+      if (usedStream) {
+        // Stream failed before any content — fall back to plain chat with a
+        // fresh typing indicator (the old one was removed).
+        typing.remove();
+        typing = chatBubble('agent', 'Kaam kar raha hun…', { typing: true });
+        chatTypingEl = typing;
+        statusEl = typing.firstChild;
+      }
+      // SSE unavailable — fall through to plain chat below.
     }
-    if (!usedStream || (!gotDelta && !fullText)) {
+    if (!usedStream || (!gotDelta && !fullText && !finalReply)) {
       // Plain fallback — no fake typing/streaming: render the full reply once.
       setStage('Kaam kar raha hun…');
-      const d = await api('/api/chat', { method: 'POST', body: JSON.stringify({ message: msg, history }) });
+      const d = await api('/api/chat', { method: 'POST', body: JSON.stringify({ message: msg, history: history }) }, document.getElementById('chatQuotaHost'));
       typing.remove();
-      if (!d) { chatBubble('agent', lastApiError || 'Kuch ghalat ho gaya — dobara likho.'); document.getElementById('chatRetryRow').style.display = 'flex'; saveChatHistory(); finishChat(); return; }
-      chatBubble('agent', d.reply || 'Ho gaya.');
-      saveChatHistory();
+      if (!d) {
+        // QA fix: fallback failed (network/timeout/401) — the server pending
+        // is NOT proven resolved, so keep the delete marker; and finish the
+        // tool card as failed instead of leaving it stuck on "Working".
+        toolCardFinish('failed');
+        showChatQuota(lastApiErrorObj);
+        const errText = lastApiError || 'Kuch ghalat ho gaya — dobara likho.';
+        const b = chatBubble('agent', errText, { md: true, raw: errText, ts: Date.now(), prompt: msg });
+        addMsgActions(b, 'agent');
+        storeAgentReply(errText, null, { skipPendingClear: true });
+        document.getElementById('chatRetryRow').style.display = 'flex';
+        finishChat(); return;
+      }
+      const replyText = d.reply || 'Ho gaya.';
+      const b = chatBubble('agent', replyText, { md: true, raw: replyText, ts: Date.now(), prompt: msg });
+      addMsgActions(b, 'agent');
+      storeAgentReply(replyText, chatStepLog);
+      // QA fix: the plain fallback is a successful finish too — without this
+      // the tool card stayed stuck on "Working" after a fallback reply.
+      toolCardFinish('done');
     }
     finishChat();
     refreshAfterChat();
   } catch (e) {
-    if (e && e.name === 'AbortError') { typing.remove(); chatBubble('agent', 'Request cancel kar di — kuch publish nahi hua.'); saveChatHistory(); }
-    else { typing.remove(); chatBubble('agent', (e && e.message) || 'Kuch ghalat ho gaya — dobara likho.'); document.getElementById('chatRetryRow').style.display = 'flex'; saveChatHistory(); }
+    toolCardFinish('failed');
+    if (replyStored) { finishChat(); return; }
+    if (e && e.name === 'AbortError') {
+      typing.remove();
+      const b = chatBubble('agent', 'Request cancel kar di — kuch publish nahi hua.', { md: true, raw: 'Request cancel kar di — kuch publish nahi hua.', ts: Date.now(), prompt: msg });
+      addMsgActions(b, 'agent');
+      // QA fix: cancel during the plain fallback — server pending not proven
+      // resolved, keep the delete marker (see storeAgentReply skipPendingClear).
+      storeAgentReply('Request cancel kar di — kuch publish nahi hua.', null, { skipPendingClear: true });
+    } else {
+      showChatQuota(lastApiErrorObj);
+      typing.remove();
+      const errText = (e && e.message) || 'Kuch ghalat ho gaya — dobara likho.';
+      const b = chatBubble('agent', errText, { md: true, raw: errText, ts: Date.now(), prompt: msg });
+      addMsgActions(b, 'agent');
+      // QA fix: fallback threw (network/timeout) — server pending not proven
+      // resolved, keep the delete marker.
+      storeAgentReply(errText, chatStepLog, { skipPendingClear: true });
+      document.getElementById('chatRetryRow').style.display = 'flex';
+    }
     finishChat();
   }
 }
-let chatInFlight = false, chatAbort = null, lastChatMsg = '', chatJobId = null;
-function cancelChat(){ if (chatAbort) chatAbort.abort(); if (chatJobId) { const id = chatJobId; chatJobId = null; fetch('/api/chat/' + encodeURIComponent(id) + '/cancel', { method: 'POST', headers: { 'x-admin-token': token } }).catch(() => {}); } }
-function retryChat(){ if (!lastChatMsg) return; document.getElementById('chatRetryRow').style.display='none'; sendChat(lastChatMsg); }
-function refreshAfterChat(){
+function cancelChat() { if (chatAbort) chatAbort.abort(); if (chatJobId) { const id = chatJobId; chatJobId = null; fetch('/api/chat/' + encodeURIComponent(id) + '/cancel', { method: 'POST', headers: { 'x-admin-token': token } }).catch(function() {}); } }
+function retryChat() {
+  const s = getActiveSession();
+  if (!s) return;
+  const lastUser = [...s.messages].reverse().find(function(m) { return m.who === 'you'; });
+  if (!lastUser) return;
+  document.getElementById('chatRetryRow').style.display = 'none';
+  sendChat(lastUser.text, { replay: true });
+}
+function refreshAfterChat() {
   loadHealth();
   if (loadedPages['overview']) loadOverview(false);
   if (loadedPages['schedule'] || loadedPages['agent']) loadAutoQueue();
@@ -1293,16 +2090,36 @@ function refreshAfterChat(){
 }
 function chatQuick(text) {
   if (GO_COMMANDS[text]) {
-    chatBubble('you', text);
-    chatBubble('agent', 'Scheduled posts Schedule page par dikha raha hun.');
+    const s = getActiveSession(); if (!s) return;
+    s.messages.push({ who: 'you', text: text, ts: Date.now() });
+    if (s.title === 'New chat') s.title = titleFromMessage(text);
+    chatBubble('you', text, { ts: Date.now() });
+    const reply = 'Scheduled posts Schedule page par dikha raha hun.';
+    s.messages.push({ who: 'agent', text: reply, ts: Date.now() });
+    const b = chatBubble('agent', reply, { md: true, raw: reply, ts: Date.now(), prompt: text });
+    addMsgActions(b, 'agent');
     saveChatHistory();
     nav(GO_COMMANDS[text]);
     return;
   }
-  document.getElementById('chatInput').value = text;
+  const inp = document.getElementById('chatInput');
+  if (inp) inp.value = text;
   sendChat(text);
 }
-function loadAgentPage() { loadAutoQueue(); updateAgentBadges(); }
+function loadAgentPage() { loadAutoQueue(); updateAgentBadges(); renderHistoryList(); }
+
+/* Mobile keyboard (Phase 4): when the Android keyboard opens, the visual
+   viewport shrinks — keep the latest message visible if the user was already
+   near the bottom. Live Android keyboard test is QA/Saleem's job. */
+if (window.visualViewport) {
+  let lastVVHeight = window.visualViewport.height;
+  window.visualViewport.addEventListener('resize', function() {
+    const h = window.visualViewport.height;
+    const shrank = lastVVHeight - h;
+    lastVVHeight = h;
+    if (shrank > 120 && chatNearBottom()) chatScrollToBottom();
+  });
+}
 
 /* ================= Create Post — composer ================= */
 function composeText() {
