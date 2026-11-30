@@ -4,19 +4,21 @@
 // caller gets {ok:false, reason} and the dashboard falls back to manual text
 // — the agent never invents a caption silently.
 //
-// Model facts (30 Nov 2026 — see phase log): gemini-3.6-flash is the
-// free-tier Flash model that works WITHOUT a billing account. gemini-3.8-flash
-// (released 2 Sep 2026, Google's current stable Flash) returns HTTP 503 for
-// projects with no billing account — Google does not serve it there — so it
-// is NOT the default. Default is gemini-3.6-flash; a GEMINI_MODEL env value
-// is used as-is, with one 404 retry on the default model.
+// Model facts (30 Nov 2026 — see phase log): gemini-3.8-flash is Google's
+// current stable Flash model (released 2 Sep 2026), Featured in AI Studio,
+// and it WORKS on the free tier (verified live in the AI Studio playground
+// 30 Nov 2026: "Salam" -> "Walaikum Assalam..."). Do NOT use
+// gemini-3.6-flash: it is PAID-only (AI Studio shows "Unlock Gemini 3.6
+// Flash" and refuses to run it without a paid key / billing). Default is
+// gemini-3.8-flash; a GEMINI_MODEL env value is used as-is, with one 404
+// retry on the default model.
 // - thinkingConfig is rejected by this API both ways (budget 0 -> 400,
 //   budget 128 -> 400), so it is left OUT entirely. A large output cap
 //   (8192) leaves room for thinking plus a complete reply.
 
 const config = require("./config");
 
-const CURRENT_MODEL = "gemini-3.6-flash";
+const CURRENT_MODEL = "gemini-3.8-flash";
 
 // Every Gemini fetch aborts after 25s (contract: timeout -> category
 // "timeout"). No request may hang the dashboard.
