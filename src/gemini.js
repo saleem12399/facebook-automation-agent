@@ -4,18 +4,20 @@
 // caller gets {ok:false, reason} and the dashboard falls back to manual text
 // — the agent never invents a caption silently.
 //
-// Model facts (proven live with this key on the WhatsApp agent, 28 Nov 2026):
-// - gemini-3.6-flash works; gemini-2.5-flash and gemini-2.0-flash return 404
-//   at generateContent for this key/project. Default is gemini-3.6-flash;
-//   a GEMINI_MODEL env value is used as-is, with one 404 retry on the
-//   default model.
+// Model facts (30 Nov 2026 — gemini-3.6-flash stopped answering, see phase
+// log): gemini-3.8-flash is Google's current stable Flash model (released
+// 2 Sep 2026; 3.7 Flash deprecated 8 Oct 2026 and routed to 3.8; 3.6 Flash
+// is still listed stable but its free-tier quota kept exhausting and its
+// Enterprise retirement date was 19 Nov 2026). Default is gemini-3.8-flash;
+// a GEMINI_MODEL env value is used as-is, with one 404 retry on the
+// default model.
 // - thinkingConfig is rejected by this API both ways (budget 0 -> 400,
 //   budget 128 -> 400), so it is left OUT entirely. A large output cap
 //   (8192) leaves room for thinking plus a complete reply.
 
 const config = require("./config");
 
-const CURRENT_MODEL = "gemini-3.6-flash";
+const CURRENT_MODEL = "gemini-3.8-flash";
 
 // Every Gemini fetch aborts after 25s (contract: timeout -> category
 // "timeout"). No request may hang the dashboard.
@@ -148,7 +150,7 @@ async function generateTopics({ topPosts, comments }) {
 // Title + description for a post. Every draft carries both: the title is
 // the hook line, the description is the body. Text/photo posts publish
 // "title + description" as the message; video posts use the native title +
-// description fields. Same model rules as captions (3.6-flash, 8192, no
+// description fields. Same model rules as captions (3.8-flash, 8192, no
 // thinkingConfig).
 async function generateTitleDescription(brief) {
   if (!config.geminiApiKey) {
