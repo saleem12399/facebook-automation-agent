@@ -36,9 +36,9 @@ const multer = require("multer");
 const config = require("./config");
 const store = require("./store");
 const graph = require("./graph");
-const { generateCaption, generateTopics, generateTitleDescription, generateCommentReply, generateChatAction } = require("./gemini");
+const { generateCaption, generateTopics, generateTitleDescription, generateCommentReply, generateChatAction, generateChatAnswerStream } = require("./gemini");
 const { getWebTrends } = require("./trends");
-const { listUnanswered, replyToComment, scanAndReply } = require("./commentReply");
+const { listUnanswered, replyToComment } = require("./commentReply");
 
 // Compose the published text of a text/photo post from its title and
 // description. Facebook text/photo posts have no separate title field, so
@@ -53,13 +53,159 @@ function composePostText(title, description) {
 
 const router = express.Router();
 
+// --- Normalised error shape (PagePilot contract, 30 Nov 2026) ---
+// EVERY route returns failures as:
+// {ok:false, error:"<stable-code>", category:"quota|auth|validation|
+//  network|timeout|platform|server", provider:"gemini|facebook|system",
+//  detail:"<human-readable>", retryAfterSeconds:<number|null>,
+//  retryable:true|false, rateLimited:true|false}
+// Quota (error "quota_exceeded", retryable true) NEVER auto-retries — the
+// dashboard offers a manual Retry button and respects Retry-After.
+// A real 429 also records store.lastQuotaHit (never fabricated).
+
+function sendErr(res, status, fields, extra) {
+  const body = {
+    ok: false,
+    error: fields.error || "server_error",
+    category: fields.category || "server",
+    provider: fields.provider || "system",
+    detail: fields.detail || fields.error || "Request failed.",
+    retryAfterSeconds: fields.retryAfterSeconds ?? null,
+    retryable: !!fields.retryable,
+    rateLimited: !!fields.rateLimited,
+  };
+  return res.status(status).json({ ...body, ...(extra || {}) });
+}
+
+// Map a graph.js failure ({ok:false, error:{code,message},
+// rateLimited, retryAfterSeconds, timeout}) onto the envelope.
+function normalizeGraph(r) {
+  const err = (r && r.error) || {};
+  const code = String(err.code || "graph_error");
+  const detail = err.message || `Graph API error (${code})`;
+  const retryAfterSeconds = (r && r.retryAfterSeconds != null) ? r.retryAfterSeconds : null;
+  const rateLimited = !!(r && (r.rateLimited || r.status === 429));
+  if (rateLimited || ["32", "80001", "4", "17"].includes(code)) {
+    store.setLastQuotaHit("facebook", retryAfterSeconds);
+    return { error: "quota_exceeded", category: "quota", provider: "facebook", detail: `Facebook rate limit hit${retryAfterSeconds ? ` — retry after ${retryAfterSeconds}s` : " — retry later"}. (${detail})`, retryAfterSeconds, retryable: true, rateLimited: true };
+  }
+  if ((r && r.timeout) || code === "timeout") {
+    return { error: "timeout", category: "timeout", provider: "facebook", detail: "Graph API request timed out after 25s.", retryAfterSeconds: null, retryable: true, rateLimited: false };
+  }
+  if (code === "network_error") {
+    return { error: "network_error", category: "network", provider: "facebook", detail, retryAfterSeconds: null, retryable: true, rateLimited: false };
+  }
+  if (code === "190") {
+    return { error: "invalid_token", category: "auth", provider: "facebook", detail, retryAfterSeconds: null, retryable: false, rateLimited: false };
+  }
+  if (code === "10" || code === "200" || code === "283") {
+    return { error: "permission_denied", category: "auth", provider: "facebook", detail, retryAfterSeconds: null, retryable: false, rateLimited: false };
+  }
+  if (code === "page_token_missing" || code === "page_not_configured") {
+    return { error: code, category: "platform", provider: "facebook", detail, retryAfterSeconds: null, retryable: false, rateLimited: false };
+  }
+  if (code === "100" || code === "197" || code === "506") {
+    return { error: code, category: "validation", provider: "facebook", detail, retryAfterSeconds: null, retryable: false, rateLimited: false };
+  }
+  return { error: code, category: "platform", provider: "facebook", detail, retryAfterSeconds, retryable: false, rateLimited: false };
+}
+
+// Map a gemini.js failure ({ok:false, reason, retryAfterSeconds,
+// rateLimited}) — or a bare reason string — onto the envelope.
+function normalizeGemini(r) {
+  const reason = typeof r === "string" ? r : (r && r.reason) || "gemini_error";
+  const retryAfterSeconds = (r && typeof r === "object" && r.retryAfterSeconds != null) ? r.retryAfterSeconds : null;
+  const rateLimited = !!(r && typeof r === "object" && (r.rateLimited || /gemini_http_429/.test(reason)));
+  if (reason === "timeout") {
+    return { error: "timeout", category: "timeout", provider: "gemini", detail: "Gemini request timed out after 25s.", retryAfterSeconds: null, retryable: true, rateLimited: false };
+  }
+  if (/gemini_http_429/.test(reason)) {
+    store.setLastQuotaHit("gemini", retryAfterSeconds);
+    return { error: "quota_exceeded", category: "quota", provider: "gemini", detail: `Gemini quota hit${retryAfterSeconds ? ` — retry after ${retryAfterSeconds}s` : " — retry later"}. (${reason})`, retryAfterSeconds, retryable: true, rateLimited: true };
+  }
+  if (reason === "gemini_not_configured") {
+    return { error: reason, category: "platform", provider: "gemini", detail: "Gemini API key is not configured in Vercel env vars yet.", retryAfterSeconds: null, retryable: false, rateLimited: false };
+  }
+  if (reason === "empty_brief") {
+    return { error: reason, category: "validation", provider: "gemini", detail: "Brief is empty.", retryAfterSeconds: null, retryable: false, rateLimited: false };
+  }
+  if (reason === "gemini_empty") {
+    return { error: reason, category: "server", provider: "gemini", detail: "Gemini returned an empty reply.", retryAfterSeconds: null, retryable: true, rateLimited: false };
+  }
+  if (reason === "gemini_stream_unavailable") {
+    return { error: reason, category: "server", provider: "gemini", detail: "Gemini streaming is unavailable for this request — the full reply was sent instead.", retryAfterSeconds: null, retryable: true, rateLimited: false };
+  }
+  const m = reason.match(/^gemini_http_(\d+)/);
+  if (m) {
+    const status = parseInt(m[1], 10);
+    if (status === 401 || status === 403) {
+      return { error: "unauthorized", category: "auth", provider: "gemini", detail: reason, retryAfterSeconds: null, retryable: false, rateLimited: false };
+    }
+    if (status === 400) {
+      return { error: reason, category: "validation", provider: "gemini", detail: reason, retryAfterSeconds: null, retryable: false, rateLimited: false };
+    }
+    if (status >= 500) {
+      return { error: reason, category: "server", provider: "gemini", detail: reason, retryAfterSeconds: null, retryable: true, rateLimited: false };
+    }
+    return { error: reason, category: "server", provider: "gemini", detail: reason, retryAfterSeconds: null, retryable: false, rateLimited: false };
+  }
+  if (/network|fetch failed|ECONN/i.test(reason)) {
+    return { error: "network_error", category: "network", provider: "gemini", detail: reason, retryAfterSeconds: null, retryable: true, rateLimited: false };
+  }
+  return { error: reason, category: "server", provider: "gemini", detail: reason, retryAfterSeconds: null, retryable: false, rateLimited: false };
+}
+
+function failGraph(res, r, status, extra) {
+  return sendErr(res, status || 503, normalizeGraph(r), extra);
+}
+
+function failGemini(res, r, status, extra) {
+  return sendErr(res, status || 503, normalizeGemini(r), extra);
+}
+
+// generateAutoItems() returns {ok:false, error, detail} where error is
+// either a Gemini reason string or a Graph error code — route it by shape.
+function failMixed(res, r, status, extra) {
+  const code = String((r && r.error) || "");
+  if (code.startsWith("gemini") || code === "timeout") {
+    return failGemini(res, { reason: code, retryAfterSeconds: r && r.retryAfterSeconds, rateLimited: r && r.rateLimited }, status, extra);
+  }
+  return failGraph(res, { error: { code, message: (r && r.detail) || code } }, status, extra);
+}
+
+// Uniform envelope safety net: every JSON response from this router
+// carries rateLimited + rateUsage on success, and the full error shape
+// on failure, even if one route forgets a field. Registered BEFORE
+// requireAdmin so auth failures are shaped too. (SSE /api/chat/stream
+// writes its own events and never goes through res.json.)
+router.use((req, res, next) => {
+  const origJson = res.json.bind(res);
+  res.json = (body) => {
+    if (body && typeof body === "object" && !Array.isArray(body)) {
+      if (body.ok === false) {
+        if (!body.category) body.category = "server";
+        if (!body.provider) body.provider = "system";
+        if (!body.detail) body.detail = body.error || "Request failed.";
+        if (body.retryAfterSeconds === undefined) body.retryAfterSeconds = null;
+        if (body.retryable === undefined) body.retryable = false;
+        if (body.rateLimited === undefined) body.rateLimited = false;
+      } else if (body.ok === true) {
+        if (body.rateLimited === undefined) body.rateLimited = false;
+        if (body.rateUsage === undefined) body.rateUsage = graph.getLastRateUsage();
+      }
+    }
+    return origJson(body);
+  };
+  next();
+});
+
 function requireAdmin(req, res, next) {
   if (!config.adminToken) {
-    return res.status(503).json({ ok: false, error: "admin_not_configured" });
+    return sendErr(res, 503, { error: "admin_not_configured", category: "platform", provider: "system", detail: "Admin token is not configured in Vercel env vars yet." });
   }
   const token = req.headers["x-admin-token"] || req.query.token || "";
   if (token.length !== config.adminToken.length || token !== config.adminToken) {
-    return res.status(401).json({ ok: false, error: "unauthorized" });
+    return sendErr(res, 401, { error: "unauthorized", category: "auth", provider: "system", detail: "Admin token is missing or wrong." });
   }
   next();
 }
@@ -70,7 +216,7 @@ router.use(requireAdmin);
 
 router.get("/page", async (req, res) => {
   const r = await graph.checkToken();
-  if (!r.ok) return res.status(503).json({ ok: false, error: r.error.code, detail: r.error.message });
+  if (!r.ok) return failGraph(res, r);
   res.json({ ok: true, page: r.page, rateUsage: r.rateUsage || null });
 });
 
@@ -79,7 +225,7 @@ router.get("/page", async (req, res) => {
 router.get("/posts", async (req, res) => {
   const limit = Math.min(parseInt(req.query.limit || "25", 10) || 25, 50);
   const r = await graph.listPosts(limit);
-  if (!r.ok) return res.status(503).json({ ok: false, error: r.error.code, detail: r.error.message, rateLimited: r.rateLimited || false });
+  if (!r.ok) return failGraph(res, r);
   // The posts list carries no like/comment counts (Meta rejects the
   // summary fields on this token, so they are always 0) — read them from
   // per-post insights + the comments edge, the same way /api/status does.
@@ -110,7 +256,7 @@ router.get("/posts", async (req, res) => {
 
 router.get("/posts/scheduled", async (req, res) => {
   const r = await graph.listScheduledPosts(25);
-  if (!r.ok) return res.status(503).json({ ok: false, error: r.error.code, detail: r.error.message });
+  if (!r.ok) return failGraph(res, r);
   res.json({ ok: true, posts: r.posts || [] });
 });
 
@@ -125,7 +271,7 @@ router.get("/insights", async (req, res) => {
   // likes/comments from the posts list, where they are always 0, so
   // Analyze disagreed with Page status. (Lab test 29 Nov 2026.)
   const postsR = await graph.listPosts(10);
-  if (!postsR.ok) return res.status(503).json({ ok: false, error: postsR.error.code, detail: postsR.error.message });
+  if (!postsR.ok) return failGraph(res, postsR);
   const list = postsR.posts || [];
   const insights = await graph.getInsights(list.slice(0, 10).map((p) => p.id));
   const commentLists = await Promise.all(list.slice(0, 5).map((p) => graph.listComments(p.id, 5)));
@@ -155,7 +301,7 @@ router.get("/insights", async (req, res) => {
 
 router.get("/posts/:id/insights", async (req, res) => {
   const r = await graph.getPostInsights(req.params.id);
-  if (!r.ok) return res.status(503).json({ ok: false, error: r.error.code, detail: r.error.message });
+  if (!r.ok) return failGraph(res, r);
   res.json({ ok: true, postId: req.params.id, insights: r.data });
 });
 
@@ -176,7 +322,7 @@ function validateScheduleTime(iso) {
 router.post("/captions", async (req, res) => {
   const brief = (req.body && req.body.brief) || "";
   const r = await generateCaption(brief);
-  if (!r.ok) return res.status(503).json({ ok: false, error: r.reason });
+  if (!r.ok) return failGemini(res, r);
   res.json({ ok: true, caption: r.text, model: r.model });
 });
 
@@ -186,7 +332,7 @@ router.post("/captions", async (req, res) => {
 router.post("/titles", async (req, res) => {
   const brief = (req.body && req.body.brief) || "";
   const r = await generateTitleDescription(brief);
-  if (!r.ok) return res.status(503).json({ ok: false, error: r.reason });
+  if (!r.ok) return failGemini(res, r);
   res.json({ ok: true, title: r.title, description: r.description, model: r.model });
 });
 
@@ -198,10 +344,10 @@ router.post("/drafts", (req, res) => {
   // message is still accepted for backwards compatibility.
   const message = String(body.message || "").trim() || composePostText(title, description);
   const photoUrl = String(body.photoUrl || "").trim();
-  if (!message) return res.status(400).json({ ok: false, error: "empty_message", detail: "Write a title + description (or the post text) first." });
-  if (photoUrl && !/^https?:\/\//i.test(photoUrl)) return res.status(400).json({ ok: false, error: "bad_photo_url", detail: "Photo URL must start with http:// or https://." });
+  if (!message) return sendErr(res, 400, { error: "empty_message", category: "validation", provider: "system", detail: "Write a title + description (or the post text) first." });
+  if (photoUrl && !/^https?:\/\//i.test(photoUrl)) return sendErr(res, 400, { error: "bad_photo_url", category: "validation", provider: "system", detail: "Photo URL must start with http:// or https://." });
   const sched = validateScheduleTime(body.scheduledTime || null);
-  if (!sched.ok) return res.status(400).json({ ok: false, error: sched.error, detail: sched.detail });
+  if (!sched.ok) return sendErr(res, 400, { error: sched.error, category: "validation", provider: "system", detail: sched.detail });
   const draft = store.addDraft({ message, title, description, photoUrl, scheduledTime: sched.value, source: body.source || "manual", brief: body.brief || "" });
   store.addAudit({ action: "draft_created", draftId: draft.id, detail: draft.type === "photo" ? "Photo draft" : "Text draft" + (sched.value ? ` (scheduled ${sched.value})` : ""), result: "pending" });
   res.json({ ok: true, draft });
@@ -218,19 +364,19 @@ router.post("/upload/photo", async (req, res) => {
   const title = String(body.title || "").trim();
   const description = String(body.description || "").trim();
   const message = String(body.message || "").trim() || composePostText(title, description);
-  if (!message) return res.status(400).json({ ok: false, error: "empty_message", detail: "Write a title + description first." });
+  if (!message) return sendErr(res, 400, { error: "empty_message", category: "validation", provider: "system", detail: "Write a title + description first." });
   const imageData = String(body.imageData || "").trim();
-  if (!imageData) return res.status(400).json({ ok: false, error: "empty_image", detail: "Choose a photo first." });
+  if (!imageData) return sendErr(res, 400, { error: "empty_image", category: "validation", provider: "system", detail: "Choose a photo first." });
   const match = imageData.match(/^data:(image\/(?:jpe?g|png|webp|gif));base64,([A-Za-z0-9+/=]+)$/);
-  if (!match) return res.status(400).json({ ok: false, error: "bad_image", detail: "Photo must be a JPEG, PNG, WebP or GIF image." });
+  if (!match) return sendErr(res, 400, { error: "bad_image", category: "validation", provider: "system", detail: "Photo must be a JPEG, PNG, WebP or GIF image." });
   const mimeType = match[1].replace("image/jpg", "image/jpeg");
   const buffer = Buffer.from(match[2], "base64");
-  if (buffer.length > 8 * 1024 * 1024) return res.status(400).json({ ok: false, error: "image_too_large", detail: "Photo must be under 8 MB." });
+  if (buffer.length > 8 * 1024 * 1024) return sendErr(res, 400, { error: "image_too_large", category: "validation", provider: "system", detail: "Photo must be under 8 MB." });
   const filename = (String(body.filename || "photo.jpg").replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 80) || "photo.jpg");
   const r = await graph.publishPhotoFile(buffer, mimeType, filename, message);
   if (!r.ok) {
     store.addAudit({ action: "upload_failed", detail: r.error.message, result: `failed (${r.error.code})` });
-    return res.status(503).json({ ok: false, error: r.error.code, detail: r.error.message, rateLimited: r.rateLimited || false });
+    return failGraph(res, r);
   }
   const postId = r.data.id || null;
   const permalink = postId ? `https://www.facebook.com/${postId}` : "";
@@ -257,13 +403,13 @@ router.post("/upload/video", videoUpload.single("video"), async (req, res) => {
   const body = req.body || {};
   const title = String(body.title || "").trim();
   const description = String(body.description || "").trim();
-  if (!title && !description) return res.status(400).json({ ok: false, error: "empty_message", detail: "Write a title + description first." });
-  if (!req.file || !req.file.buffer || !req.file.buffer.length) return res.status(400).json({ ok: false, error: "empty_video", detail: "Choose a video first." });
+  if (!title && !description) return sendErr(res, 400, { error: "empty_message", category: "validation", provider: "system", detail: "Write a title + description first." });
+  if (!req.file || !req.file.buffer || !req.file.buffer.length) return sendErr(res, 400, { error: "empty_video", category: "validation", provider: "system", detail: "Choose a video first." });
   const filename = (String(req.file.originalname || "video.mp4").replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 80) || "video.mp4");
   const r = await graph.publishVideoFile(req.file.buffer, req.file.mimetype || "video/mp4", filename, title, description);
   if (!r.ok) {
     store.addAudit({ action: "upload_failed", detail: r.error.message, result: `failed (${r.error.code})` });
-    return res.status(503).json({ ok: false, error: r.error.code, detail: r.error.message, rateLimited: r.rateLimited || false });
+    return failGraph(res, r);
   }
   const videoId = r.data.id || null;
   const permalink = videoId ? `https://www.facebook.com/${videoId}` : "";
@@ -281,22 +427,22 @@ router.get("/drafts", (req, res) => {
 // returns already_decided and publishes nothing twice.
 router.post("/drafts/:id/approve", async (req, res) => {
   const draft = store.getDraft(req.params.id);
-  if (!draft) return res.status(404).json({ ok: false, error: "draft_not_found" });
+  if (!draft) return sendErr(res, 404, { error: "draft_not_found", category: "validation", provider: "system", detail: "Draft not found." });
   if (draft.status !== "pending") return res.json({ ok: true, draft, note: "already_decided" });
-  if (!store.settings.agentEnabled) return res.status(503).json({ ok: false, error: "agent_disabled" });
+  if (!store.settings.agentEnabled) return sendErr(res, 503, { error: "agent_disabled", category: "platform", provider: "system", detail: "Agent is disabled." });
 
   const body = req.body || {};
   // "Publish now" always wins over a draft's stored schedule time.
   let scheduleAt = draft.scheduledTime || null;
   if (body.scheduleAt) {
     const sched = validateScheduleTime(body.scheduleAt);
-    if (!sched.ok) return res.status(400).json({ ok: false, error: sched.error, detail: sched.detail });
+    if (!sched.ok) return sendErr(res, 400, { error: sched.error, category: "validation", provider: "system", detail: sched.detail });
     scheduleAt = sched.value;
   }
   const action = body.action === "now" ? "now" : (body.action === "schedule" || scheduleAt ? "schedule" : "now");
   if (action === "now") scheduleAt = null;
   if (action === "schedule" && !scheduleAt) {
-    return res.status(400).json({ ok: false, error: "no_schedule_time", detail: "Pick a schedule time first." });
+    return sendErr(res, 400, { error: "no_schedule_time", category: "validation", provider: "system", detail: "Pick a schedule time first." });
   }
 
   const r = draft.type === "photo"
@@ -307,11 +453,11 @@ router.post("/drafts/:id/approve", async (req, res) => {
     // Token not wired yet: keep the draft PENDING so it can be approved
     // after the parent sets PAGE_ACCESS_TOKEN — do not burn the draft.
     if (r.error.code === "page_token_missing" || r.error.code === "page_not_configured") {
-      return res.status(503).json({ ok: false, error: r.error.code, detail: r.error.message + " Set it in Vercel env vars, redeploy, then approve again — this draft is still pending.", draft });
+      return sendErr(res, 503, { ...normalizeGraph(r), detail: r.error.message + " Set it in Vercel env vars, redeploy, then approve again — this draft is still pending." }, { draft });
     }
     store.setDraftStatus(draft.id, "failed", { error: `${r.error.code}: ${r.error.message}` });
     store.addAudit({ action: action === "schedule" ? "schedule_failed" : "publish_failed", draftId: draft.id, detail: r.error.message, result: `failed (${r.error.code})` });
-    return res.status(503).json({ ok: false, error: r.error.code, detail: r.error.message, rateLimited: r.rateLimited || false, draft: store.getDraft(draft.id) });
+    return failGraph(res, r, 503, { draft: store.getDraft(draft.id) });
   }
   const postId = r.data.id || null;
   const permalink = postId ? `https://www.facebook.com/${postId}` : "";
@@ -328,7 +474,7 @@ router.post("/drafts/:id/approve", async (req, res) => {
 
 router.post("/drafts/:id/reject", (req, res) => {
   const draft = store.getDraft(req.params.id);
-  if (!draft) return res.status(404).json({ ok: false, error: "draft_not_found" });
+  if (!draft) return sendErr(res, 404, { error: "draft_not_found", category: "validation", provider: "system", detail: "Draft not found." });
   if (draft.status !== "pending") return res.json({ ok: true, draft, note: "already_decided" });
   store.setDraftStatus(draft.id, "rejected");
   store.addAudit({ action: "rejected", draftId: draft.id, detail: "Draft rejected by admin — stays a draft, nothing posted.", result: "rejected" });
@@ -374,7 +520,7 @@ async function collectPageSignals() {
 
 router.get("/topics", async (req, res) => {
   const sig = await collectPageSignals();
-  if (!sig.ok) return res.status(503).json({ ok: false, error: sig.error.code, detail: sig.error.message });
+  if (!sig.ok) return failGraph(res, sig);
   const base = sig.posts.slice(0, 5).map(topicFromPost).filter(Boolean);
   const questions = sig.comments
     .filter((c) => /\?/.test(c.message || ""))
@@ -400,9 +546,9 @@ router.get("/topics", async (req, res) => {
 // asks Gemini for fresh angles. Sources are labelled; nothing is "trending".
 router.get("/topics/search", async (req, res) => {
   const q = String(req.query.q || "").trim();
-  if (!q) return res.status(400).json({ ok: false, error: "empty_query" });
+  if (!q) return sendErr(res, 400, { error: "empty_query", category: "validation", provider: "system", detail: "Search query is empty (q=)." });
   const sig = await collectPageSignals();
-  if (!sig.ok) return res.status(503).json({ ok: false, error: sig.error.code, detail: sig.error.message });
+  if (!sig.ok) return failGraph(res, sig);
   const needle = q.toLowerCase();
   const matches = sig.posts
     .filter((p) => (p.message || "").toLowerCase().includes(needle))
@@ -427,7 +573,7 @@ router.get("/topics/search", async (req, res) => {
 router.get("/trends", async (req, res) => {
   const niche = String(req.query.niche || "").trim() || config.pageNiche || "entertainment";
   const sig = await collectPageSignals();
-  if (!sig.ok) return res.status(503).json({ ok: false, error: sig.error.code, detail: sig.error.message });
+  if (!sig.ok) return failGraph(res, sig);
   const pageTopics = sig.posts.slice(0, 5).map(topicFromPost).filter(Boolean);
   const questions = sig.comments
     .filter((c) => /\?/.test(c.message || ""))
@@ -456,9 +602,9 @@ router.get("/trends", async (req, res) => {
 
 router.get("/status", async (req, res) => {
   const page = await graph.checkToken();
-  if (!page.ok) return res.status(503).json({ ok: false, error: page.error.code, detail: page.error.message });
+  if (!page.ok) return failGraph(res, page);
   const posts = await graph.listPosts(10);
-  if (!posts.ok) return res.status(503).json({ ok: false, error: posts.error.code, detail: posts.error.message });
+  if (!posts.ok) return failGraph(res, posts);
   const list = posts.posts || [];
   const insights = await graph.getInsights(list.slice(0, 10).map((p) => p.id));
   // Recent comments across the latest posts — fetched IN PARALLEL and
@@ -517,6 +663,269 @@ router.get("/status", async (req, res) => {
   });
 });
 
+// --- PagePilot: global search, overview, notifications ---
+// Global search (PagePilot, 30 Nov 2026): substring, case-insensitive,
+// paginated, across live Page posts, drafts, auto queue, scheduled posts,
+// audit/activity, comments (top posts only) and topics/ideas. Bounded
+// live fetches (one listPosts(50) + top-3-post comments, one
+// listScheduledPosts(25)) so it stays well under 10s; a live failure
+// never kills the search — in-memory results still return, with a note.
+router.get("/search", async (req, res) => {
+  const q = String(req.query.q || "").trim();
+  if (!q) return sendErr(res, 400, { error: "empty_query", category: "validation", provider: "system", detail: "Search query is empty (q=)." });
+  const rawType = String(req.query.type || "all").toLowerCase();
+  const typeAliases = { posts: "post", drafts: "draft", queues: "queue", comments: "comment", topics: "topic", activities: "activity" };
+  const type = typeAliases[rawType] || rawType;
+  const validTypes = ["all", "post", "draft", "queue", "scheduled", "activity", "comment", "topic"];
+  if (!validTypes.includes(type)) {
+    return sendErr(res, 400, { error: "bad_type", category: "validation", provider: "system", detail: `Unknown search type "${rawType}". Use one of: ${validTypes.join(", ")}.` });
+  }
+  const limit = Math.max(1, Math.min(parseInt(req.query.limit || "20", 10) || 20, 25));
+  const offset = Math.max(0, parseInt(req.query.offset || "0", 10) || 0);
+  const needle = q.toLowerCase();
+  const hit = (text) => String(text || "").toLowerCase().includes(needle);
+  const want = (t) => type === "all" || type === t;
+  const results = [];
+  let liveNote = "";
+  if (want("draft")) {
+    for (const d of store.listDrafts(200)) {
+      if (hit(d.message) || hit(d.title) || hit(d.description)) {
+        results.push({ type: "draft", id: d.id, title: (d.title || (d.message || "").split("\n")[0] || "Draft").slice(0, 80), excerpt: (d.message || "").slice(0, 160), date: d.createdAt, status: d.status, actions: ["view", "approve", "reject"] });
+      }
+    }
+  }
+  if (want("queue")) {
+    for (const it of store.listAutoQueue(200)) {
+      if (hit(it.topic) || hit(it.title) || hit(it.caption) || hit(it.description)) {
+        results.push({ type: "queue", id: it.id, title: (it.title || it.topic || (it.caption || "").split("\n")[0] || "Auto post").slice(0, 80), excerpt: (it.caption || it.description || "").slice(0, 160), date: it.createdAt, status: it.status, actions: ["view", "remove"] });
+      }
+    }
+  }
+  if (want("scheduled")) {
+    for (const d of store.listDrafts(200)) {
+      if (d.status === "scheduled" && d.scheduledTime && (hit(d.message) || hit(d.title))) {
+        results.push({ type: "scheduled", id: d.id, title: (d.title || (d.message || "").split("\n")[0] || "Scheduled post").slice(0, 80), excerpt: (d.message || "").slice(0, 160), date: d.scheduledTime, status: "scheduled", postId: d.postId || undefined, actions: ["view"] });
+      }
+    }
+  }
+  if (want("activity")) {
+    for (const e of store.listAudit(200)) {
+      if (hit(e.detail) || hit(e.action)) {
+        results.push({ type: "activity", id: `${e.at}|${e.action}`, title: e.action, excerpt: (e.detail || "").slice(0, 160), date: e.at, status: e.result || "", actions: [] });
+      }
+    }
+  }
+  if (want("post") || want("comment") || want("topic")) {
+    try {
+      const sig = await collectPageSignals();
+      if (sig.ok) {
+        if (want("post")) {
+          for (const p of sig.posts) {
+            if (hit(p.message)) {
+              results.push({ type: "post", id: p.id, title: ((p.message || "").split("\n")[0] || "Post").slice(0, 80), excerpt: (p.message || "").slice(0, 160), date: p.created_time, status: "published", postId: p.id, actions: ["view", "edit", "delete"] });
+            }
+          }
+        }
+        if (want("comment")) {
+          for (const c of sig.comments) {
+            if (hit(c.message)) {
+              results.push({ type: "comment", id: c.id, title: (c.message || "").slice(0, 80), excerpt: (c.message || "").slice(0, 160), date: c.created_time, status: store.hasCommentReply(c.id) ? "replied" : "unanswered", actions: ["reply"] });
+            }
+          }
+        }
+        if (want("topic")) {
+          for (const p of sig.posts.slice(0, 5)) {
+            const t = topicFromPost(p);
+            if (t && hit(t.topic)) {
+              results.push({ type: "topic", id: `topic:${p.id}`, title: t.topic.slice(0, 80), excerpt: `From a top post (${t.engagement} engagement).`, date: p.created_time, status: "idea", postId: p.id, actions: ["use"] });
+            }
+          }
+        }
+      } else {
+        liveNote = `Live Page search unavailable (${(sig.error && sig.error.message) || sig.error || "error"}) — showing saved drafts, queue and activity only.`;
+      }
+    } catch (e) {
+      liveNote = "Live Page search failed — showing saved drafts, queue and activity only.";
+    }
+  }
+  if (want("scheduled")) {
+    try {
+      const r = await graph.listScheduledPosts(25);
+      if (r.ok) {
+        for (const p of r.posts || []) {
+          if (hit(p.message)) {
+            results.push({ type: "scheduled", id: p.id, title: ((p.message || "").split("\n")[0] || "Scheduled post").slice(0, 80), excerpt: (p.message || "").slice(0, 160), date: p.scheduled_publish_time, status: "scheduled", postId: p.id, actions: ["view"] });
+          }
+        }
+      }
+    } catch (e) { /* live scheduled posts are best-effort — in-memory results stand */ }
+  }
+  results.sort((a, b) => {
+    const ta = a.date ? new Date(a.date).getTime() : 0;
+    const tb = b.date ? new Date(b.date).getTime() : 0;
+    return tb - ta;
+  });
+  const total = results.length;
+  const page = results.slice(offset, offset + limit);
+  const nextOffset = offset + limit < total ? offset + limit : null;
+  res.json({ ok: true, query: q, total, results: page, nextOffset, ...(liveNote ? { note: liveNote } : {}) });
+});
+
+// Overview aggregate (PagePilot, 30 Nov 2026): one call for the dashboard
+// Overview page. Counts that cannot be computed honestly are null with a
+// note — never a 0 dressed as real. Audit-based counts cover the last 200
+// entries only (in-memory cap); postsToday uses the latest 25 live posts
+// filtered by the PKT date.
+router.get("/overview", async (req, res) => {
+  const notes = [];
+  const todayStr = new Date(Date.now() + 5 * 60 * 60 * 1000).toISOString().slice(0, 10); // PKT date
+  let facebookConnected = false;
+  let postsToday = null;
+  let scheduledCount = null;
+  const postsR = await graph.listPosts(25);
+  if (postsR.ok) {
+    facebookConnected = true;
+    postsToday = (postsR.posts || []).filter((p) => {
+      const t = new Date(p.created_time || 0).getTime();
+      if (!t) return false;
+      return new Date(t + 5 * 60 * 60 * 1000).toISOString().slice(0, 10) === todayStr;
+    }).length;
+  } else {
+    notes.push(`Live posts unavailable (${postsR.error.code}) — postsToday is null, not 0.`);
+  }
+  const schedR = await graph.listScheduledPosts(25);
+  if (schedR.ok) scheduledCount = (schedR.posts || []).length;
+  else notes.push(`Scheduled posts unavailable (${schedR.error.code}) — scheduledCount is null, not 0.`);
+  const drafts = store.listDrafts(200);
+  const draftsCount = drafts.length;
+  const pendingDrafts = drafts.filter((d) => d.status === "pending").length;
+  const audit = store.listAudit(200);
+  const repliesSent = audit.filter((e) => e.action === "comment_replied" || e.action === "comment_auto_replied").length;
+  // commentsReceived cannot be computed reliably (the API only ever reads
+  // comments on the latest 5 posts, so no Page-wide total exists) — null.
+  const commentsReceived = null;
+  notes.push("commentsReceived is null: the API only reads comments on the latest 5 posts, so no Page-wide total exists.");
+  notes.push("Audit-based counts cover the last 200 entries only (in-memory cap).");
+  const failedOperations = audit
+    .filter((e) => /failed/.test(e.action) || /failed/.test(e.result || ""))
+    .slice(0, 5)
+    .map((e) => ({ at: e.at, action: e.action, detail: e.detail, result: e.result }));
+  const queue = store.listAutoQueue(50);
+  const queued = queue.filter((i) => i.status === "queued");
+  const nextItem = queued.length
+    ? { id: queued[0].id, topic: queued[0].topic || "", title: queued[0].title || "", kind: queued[0].kind || "text" }
+    : null;
+  const lastAutoRun = store.getLastAutoRun();
+  const automation = {
+    status: !store.settings.agentEnabled ? "disabled" : store.settings.autoPaused ? "paused" : store.settings.mode !== "auto" ? "approval" : queued.length ? "ready" : "empty",
+    lastRunAt: lastAutoRun.at,
+    lastRunResult: lastAutoRun.result,
+    lastRunError: lastAutoRun.error,
+    queueLength: queued.length,
+    nextItem,
+  };
+  const recentActivity = audit.slice(0, 5).map((e) => ({ at: e.at, action: e.action, detail: e.detail, result: e.result }));
+  const pendingActions = drafts
+    .filter((d) => d.status === "pending")
+    .slice(0, 5)
+    .map((d) => ({ kind: "draft_approval", id: d.id, title: (d.title || (d.message || "").split("\n")[0] || "Draft").slice(0, 80), detail: d.scheduledTime ? `Scheduled for ${d.scheduledTime}` : "Waiting for approval" }));
+  const pendingChat = store.getPendingChatAction();
+  if (pendingChat) {
+    pendingActions.unshift({ kind: "chat_confirmation", id: "pending-chat", title: "Chat confirmation waiting", detail: `Action "${pendingChat.action}" is waiting for your haan/nahi.` });
+  }
+  res.json({
+    ok: true,
+    overview: {
+      facebookConnected,
+      agentEnabled: store.settings.agentEnabled,
+      mode: store.settings.mode,
+      autoPaused: store.settings.autoPaused,
+      postsToday,
+      scheduledCount,
+      draftsCount,
+      pendingDrafts,
+      commentsReceived,
+      repliesSent,
+      automation,
+      recentActivity,
+      pendingActions,
+      failedOperations,
+      notes,
+    },
+  });
+});
+
+// Notifications (PagePilot, 30 Nov 2026): derived from the audit log
+// (failures, replies, publishes) + the last real quota hit. Read state is
+// the in-memory notificationsRead set — a redeploy clears it (same known
+// in-memory limit as everything else in the store).
+function notificationId(e) {
+  const base = `${e.at}|${e.action}|${e.detail || ""}`;
+  let h = 0;
+  for (let i = 0; i < base.length; i++) h = (h * 31 + base.charCodeAt(i)) >>> 0;
+  return `${e.at}|${e.action}|${h.toString(36)}`;
+}
+
+function buildNotifications() {
+  const list = [];
+  const qh = store.getLastQuotaHit();
+  if (qh.provider) {
+    const id = `quota|${qh.at}`;
+    list.push({
+      id,
+      at: qh.at,
+      severity: "warning",
+      kind: "quota",
+      title: `Rate limit hit (${qh.provider})`,
+      detail: qh.retryAfterSeconds ? `Retry after ${qh.retryAfterSeconds}s — the dashboard offers a manual retry then.` : "Rate limit hit — wait before retrying.",
+      read: store.isNotificationRead(id),
+    });
+  }
+  for (const e of store.listAudit(200)) {
+    let severity = "info";
+    let kind = e.action;
+    let title = e.action;
+    if (/failed/.test(e.action) || /failed/.test(e.result || "")) {
+      severity = "error"; kind = "failure"; title = `Failed: ${e.action}`;
+    } else if (e.action === "auto_paused") {
+      severity = "warning"; kind = "automation"; title = "Auto-posting paused";
+    } else if (e.action === "published" || e.action === "auto_posted") {
+      kind = "publish"; title = "Post published";
+    } else if (e.action === "scheduled") {
+      kind = "publish"; title = "Post scheduled";
+    } else if (e.action === "comment_auto_replied" || e.action === "comment_replied") {
+      kind = "reply"; title = "Comment replied";
+    } else if (e.action === "draft_created") {
+      kind = "draft"; title = "Draft created";
+    } else if (e.action === "deleted") {
+      kind = "delete"; title = "Post deleted";
+    } else if (e.action === "auto_queued" || e.action === "auto_generated") {
+      kind = "automation"; title = "Auto queue updated";
+    }
+    const id = notificationId(e);
+    list.push({ id, at: e.at, severity, kind, title, detail: e.detail || "", read: store.isNotificationRead(id) });
+  }
+  return list.slice(0, 50);
+}
+
+router.get("/notifications", (req, res) => {
+  const notifications = buildNotifications();
+  res.json({ ok: true, notifications, unreadCount: notifications.filter((n) => !n.read).length });
+});
+
+router.post("/notifications/read", (req, res) => {
+  const body = req.body || {};
+  if (body.all === true) {
+    store.markNotificationsRead(buildNotifications().map((n) => n.id));
+    return res.json({ ok: true, read: "all" });
+  }
+  if (Array.isArray(body.ids) && body.ids.length) {
+    store.markNotificationsRead(body.ids);
+    return res.json({ ok: true, read: body.ids.length });
+  }
+  return sendErr(res, 400, { error: "empty_ids", category: "validation", provider: "system", detail: "Send {ids:[...]} or {all:true}." });
+});
+
 // --- Full-auto engine (owner Page) ---
 
 router.get("/auto/queue", (req, res) => {
@@ -528,7 +937,7 @@ router.post("/auto/queue", (req, res) => {
   const title = String(body.title || "").trim();
   const description = String(body.description || "").trim();
   const caption = String(body.caption || "").trim() || composePostText(title, description);
-  if (!caption && !String(body.topic || "").trim()) return res.status(400).json({ ok: false, error: "empty_item", detail: "Give a topic or a title + description." });
+  if (!caption && !String(body.topic || "").trim()) return sendErr(res, 400, { error: "empty_item", category: "validation", provider: "system", detail: "Give a topic or a title + description." });
   const item = store.addAutoItem({
     topic: String(body.topic || "").trim(),
     brief: String(body.brief || "").trim(),
@@ -545,8 +954,8 @@ router.post("/auto/queue", (req, res) => {
 
 router.delete("/auto/queue/:id", (req, res) => {
   const item = store.getAutoItem(req.params.id);
-  if (!item) return res.status(404).json({ ok: false, error: "item_not_found" });
-  if (item.status === "posted") return res.status(409).json({ ok: false, error: "already_posted", detail: "Already posted — remove it from Facebook instead." });
+  if (!item) return sendErr(res, 404, { error: "item_not_found", category: "validation", provider: "system", detail: "Queue item not found." });
+  if (item.status === "posted") return sendErr(res, 409, { error: "already_posted", category: "validation", provider: "system", detail: "Already posted — remove it from Facebook instead." });
   store.removeAutoItem(req.params.id);
   res.json({ ok: true, removed: req.params.id });
 });
@@ -577,7 +986,7 @@ async function generateAutoItems(count) {
 // text/photo posts; video posts keep the native title + description.
 router.post("/auto/generate", async (req, res) => {
   const r = await generateAutoItems(req.body?.count);
-  if (!r.ok) return res.status(503).json({ ok: false, error: r.error, detail: r.detail });
+  if (!r.ok) return failMixed(res, r);
   res.json({ ok: true, items: r.items });
 });
 
@@ -585,8 +994,19 @@ router.post("/auto/generate", async (req, res) => {
 // Shared by POST /api/auto/run and the dashboard chat ("run karo").
 // Guards: agent off, mode not auto, kill switch on, empty queue — all fail
 // WITHOUT posting anything. Returns {ok, item} or
-// {ok:false, error, detail, rateLimited, item}.
+// {ok:false, error, detail, rateLimited, retryAfterSeconds, item}.
+// The wrapper records EVERY run in store.lastAutoRun (success or failure)
+// so /api/overview can show the last execution honestly.
 async function runNextAutoItem() {
+  const r = await runNextAutoItemInner();
+  store.setLastAutoRun(
+    r.ok ? "posted" : r.error,
+    r.ok ? null : (r.detail || r.error)
+  );
+  return r;
+}
+
+async function runNextAutoItemInner() {
   if (!store.settings.agentEnabled) return { ok: false, error: "agent_disabled" };
   if (store.settings.mode !== "auto") return { ok: false, error: "mode_approval", detail: "Mode is approval-first — switch to auto to run the auto engine." };
   if (store.settings.autoPaused) return { ok: false, error: "auto_paused", detail: "Auto-posting is paused (kill switch). Resume it from the dashboard." };
@@ -627,7 +1047,7 @@ async function runNextAutoItem() {
     }
     store.setAutoItemStatus(item.id, "failed", { error: `${r.error.code}: ${r.error.message}` });
     store.addAudit({ action: "auto_post_failed", detail: r.error.message, result: `failed (${r.error.code})` });
-    return { ok: false, error: r.error.code, detail: r.error.message, rateLimited: r.rateLimited || false, item: store.getAutoItem(item.id) };
+    return { ok: false, error: r.error.code, detail: r.error.message, rateLimited: r.rateLimited || false, retryAfterSeconds: r.retryAfterSeconds ?? null, item: store.getAutoItem(item.id) };
   }
   const postId = r.data.id || null;
   const permalink = postId ? `https://www.facebook.com/${postId}` : "";
@@ -641,11 +1061,23 @@ router.post("/auto/run", async (req, res) => {
   const r = await runNextAutoItem();
   if (!r.ok) {
     const status = r.error === "mode_approval" || r.error === "queue_empty" ? 400 : 503;
-    const body = { ok: false, error: r.error };
-    if (r.detail) body.detail = r.detail;
-    if (r.rateLimited) body.rateLimited = true;
-    if (r.item) body.item = r.item;
-    return res.status(status).json(body);
+    const extra = {};
+    if (r.item) extra.item = r.item;
+    let fields;
+    if (r.error === "mode_approval") {
+      fields = { error: "mode_approval", category: "validation", provider: "system", detail: r.detail || "Mode is approval-first — switch to auto to run the auto engine.", retryable: false };
+    } else if (r.error === "queue_empty") {
+      fields = { error: "queue_empty", category: "validation", provider: "system", detail: r.detail || "Auto queue is empty — generate topics first.", retryable: false };
+    } else if (r.error === "agent_disabled") {
+      fields = { error: "agent_disabled", category: "platform", provider: "system", detail: "Agent is disabled.", retryable: false };
+    } else if (r.error === "auto_paused") {
+      fields = { error: "auto_paused", category: "platform", provider: "system", detail: r.detail || "Auto-posting is paused (kill switch).", retryable: false };
+    } else if (r.error === "empty_caption") {
+      fields = { error: "empty_caption", category: "server", provider: "gemini", detail: r.detail || "Gemini did not return a title/description for this topic, so nothing was published.", retryable: true };
+    } else {
+      fields = normalizeGraph({ error: { code: r.error, message: r.detail || r.error }, rateLimited: !!r.rateLimited, retryAfterSeconds: r.retryAfterSeconds ?? null });
+    }
+    return sendErr(res, status, fields, extra);
   }
   res.json({ ok: true, item: r.item });
 });
@@ -659,12 +1091,12 @@ router.post("/posts/:id/edit", async (req, res) => {
   // Edit accepts a title + description (composed into the message) or a
   // raw message — this is the "likh ke update karke upload kar de" flow.
   const message = String(body.message || "").trim() || composePostText(title, description);
-  if (!message) return res.status(400).json({ ok: false, error: "empty_message" });
+  if (!message) return sendErr(res, 400, { error: "empty_message", category: "validation", provider: "system", detail: "Message is empty." });
   const postId = req.params.id;
   const r = await graph.editPost(postId, message);
   if (!r.ok) {
     store.addAudit({ action: "edit_failed", postId, detail: r.error.message, result: `failed (${r.error.code})` });
-    return res.status(503).json({ ok: false, error: r.error.code, detail: r.error.message, note: store.isAgentPost(postId) ? "" : "This post was not created by the agent — Meta only allows editing app-created posts." });
+    return failGraph(res, r, 503, { note: store.isAgentPost(postId) ? "" : "This post was not created by the agent — Meta only allows editing app-created posts." });
   }
   store.addAudit({ action: "edited", postId, detail: title ? `Post updated with new title: "${title.slice(0, 60)}".` : "Post text updated.", result: "edited" });
   res.json({ ok: true, postId, success: r.data.success !== undefined ? r.data.success : true });
@@ -677,7 +1109,7 @@ router.delete("/posts/:id", async (req, res) => {
   const r = await graph.deletePost(postId);
   if (!r.ok) {
     store.addAudit({ action: "delete_failed", postId, detail: r.error.message, result: `failed (${r.error.code}) — fallback: delete manually in Business Suite` });
-    return res.status(503).json({ ok: false, error: r.error.code, detail: r.error.message, fallback: "Delete this post manually in Business Suite." });
+    return failGraph(res, r, 503, { fallback: "Delete this post manually in Business Suite." });
   }
   store.addAudit({ action: "deleted", postId, detail: "Post deleted via API.", result: "deleted" });
   res.json({ ok: true, postId, success: r.data.success !== undefined ? r.data.success : true });
@@ -685,15 +1117,15 @@ router.delete("/posts/:id", async (req, res) => {
 
 router.get("/posts/:id/comments", async (req, res) => {
   const r = await graph.listComments(req.params.id, 25);
-  if (!r.ok) return res.status(503).json({ ok: false, error: r.error.code, detail: r.error.message });
+  if (!r.ok) return failGraph(res, r);
   res.json({ ok: true, comments: r.comments });
 });
 
 router.post("/comments/:id/reply", async (req, res) => {
   const message = String((req.body && req.body.message) || "").trim();
-  if (!message) return res.status(400).json({ ok: false, error: "empty_message" });
+  if (!message) return sendErr(res, 400, { error: "empty_message", category: "validation", provider: "system", detail: "Message is empty." });
   const r = await graph.replyComment(req.params.id, message);
-  if (!r.ok) return res.status(503).json({ ok: false, error: r.error.code, detail: r.error.message });
+  if (!r.ok) return failGraph(res, r);
   store.markCommentReplied(req.params.id, r.data.id || null, message);
   store.addAudit({ action: "comment_replied", postId: null, detail: `Replied to comment ${req.params.id}.`, result: "replied" });
   res.json({ ok: true, commentId: r.data.id || null });
@@ -710,10 +1142,51 @@ router.post("/comments/:id/reply", async (req, res) => {
 // A comment counts as answered when someone already replied to it
 // (comment_count > 0) or the agent replied to it before. The scan covers
 // the top 5 posts, 10 comments each, to stay inside the rate budget.
+// Capped scan + reply (PagePilot, 30 Nov 2026): at most 10 comments per
+// scan, and STOP EARLY on a Gemini 429 — never keep burning quota after a
+// quota hit. The hit is recorded in store.lastQuotaHit (real 429 only,
+// with the retryDelay from replyToComment when Gemini supplied one).
+// NOTE: the Meta webhook path does NOT use this scan — it replies to the
+// single incoming comment via commentReply.replyToComment (one Gemini call
+// per event), so there is no unbounded loop there. The shared
+// commentReply.scanAndReply carries the same cap + early-stop.
+const SCAN_MAX_REPLIES = 10;
+async function scanAndReplyCapped(prelisted, job) {
+  let unanswered = prelisted;
+  if (!unanswered) {
+    const l = await listUnanswered();
+    if (!l.ok) return { ok: false, error: l.error };
+    unanswered = l.unanswered;
+  }
+  const capped = (unanswered || []).slice(0, SCAN_MAX_REPLIES);
+  const replied = [];
+  const skipped = [];
+  let stoppedOnQuota = false;
+  for (const cm of capped) {
+    if (job && job.cancelled) {
+      skipped.push({ commentId: cm.id, reason: "cancelled" });
+      break;
+    }
+    const r = await replyToComment(cm.id, cm.message || "", cm.postId);
+    if (r.ok) {
+      replied.push(r);
+      continue;
+    }
+    const reason = String(r.reason || "");
+    skipped.push({ commentId: cm.id, reason });
+    if (/gemini_http_429/.test(reason)) {
+      stoppedOnQuota = true;
+      store.setLastQuotaHit("gemini", r.retryAfterSeconds ?? null);
+      break;
+    }
+  }
+  return { ok: true, unanswered: capped, replied, skipped, stoppedOnQuota };
+}
+
 router.post("/comments/scan", async (req, res) => {
   const dryRun = (req.body && req.body.dryRun) === true || req.query.dryRun === "true";
   const l = await listUnanswered();
-  if (!l.ok) return res.status(503).json({ ok: false, error: l.error.code, detail: l.error.message });
+  if (!l.ok) return failGraph(res, l);
   const unanswered = l.unanswered;
   const auto = store.settings.agentEnabled && store.settings.mode === "auto" && !store.settings.autoPaused && !dryRun;
   if (!auto) {
@@ -727,22 +1200,22 @@ router.post("/comments/scan", async (req, res) => {
       note: "Approval mode / dry run: unanswered comments listed only — nothing was replied to. Switch to auto mode (or use Reply on a comment) to answer them.",
     });
   }
-  const s = await scanAndReply(unanswered);
-  if (!s.ok) return res.status(503).json({ ok: false, error: s.error.code, detail: s.error.message });
-  res.json({ ok: true, mode: "auto", autoReply: true, scanned: s.unanswered.length, replied: s.replied, skipped: s.skipped, note: s.replied.length ? `${s.replied.length} comment(s) auto-replied (each is in the audit log with the comment it answered).` : "No unanswered comments found." });
+  const s = await scanAndReplyCapped(unanswered);
+  if (!s.ok) return failGraph(res, s);
+  res.json({ ok: true, mode: "auto", autoReply: true, scanned: s.unanswered.length, replied: s.replied, skipped: s.skipped, stoppedOnQuota: s.stoppedOnQuota, note: s.stoppedOnQuota ? "Gemini quota hit — stopped early so no more quota is burned; the remaining comments stay unanswered for a later scan." : s.replied.length ? `${s.replied.length} comment(s) auto-replied (each is in the audit log with the comment it answered).` : "No unanswered comments found." });
 });
 
 router.post("/comments/:id/hide", async (req, res) => {
   const hidden = (req.body && req.body.hidden) !== false;
   const r = await graph.hideComment(req.params.id, hidden);
-  if (!r.ok) return res.status(503).json({ ok: false, error: r.error.code, detail: r.error.message });
+  if (!r.ok) return failGraph(res, r);
   store.addAudit({ action: hidden ? "comment_hidden" : "comment_unhidden", detail: `Comment ${req.params.id} ${hidden ? "hidden" : "unhidden"}.`, result: "done" });
   res.json({ ok: true, commentId: req.params.id, hidden });
 });
 
 router.delete("/comments/:id", async (req, res) => {
   const r = await graph.deleteComment(req.params.id);
-  if (!r.ok) return res.status(503).json({ ok: false, error: r.error.code, detail: r.error.message });
+  if (!r.ok) return failGraph(res, r);
   store.addAudit({ action: "comment_deleted", detail: `Comment ${req.params.id} deleted.`, result: "deleted" });
   res.json({ ok: true, commentId: req.params.id });
 });
@@ -754,7 +1227,7 @@ router.delete("/comments/:id", async (req, res) => {
 
 router.get("/videos", async (req, res) => {
   const r = await graph.listVideos(25);
-  if (!r.ok) return res.status(503).json({ ok: false, error: r.error.code, detail: r.error.message });
+  if (!r.ok) return failGraph(res, r);
   const videos = r.videos || [];
   // A video's own id carries no post insights — read them from the Page
   // POST that published the video (matched by description + closest
@@ -803,7 +1276,7 @@ router.get("/videos", async (req, res) => {
 
 router.get("/messages", async (req, res) => {
   const r = await graph.listConversations(25);
-  if (!r.ok) return res.status(503).json({ ok: false, error: r.error.code, detail: r.error.message, note: "Needs the pages_messaging permission." });
+  if (!r.ok) return failGraph(res, r, 503, { note: "Needs the pages_messaging permission." });
   res.json({ ok: true, conversations: r.conversations, note: "Metadata only (who + when + unread count) — message content is not opened here." });
 });
 
@@ -815,11 +1288,11 @@ router.post("/reels", async (req, res) => {
   const body = req.body || {};
   const videoUrl = String(body.videoUrl || "").trim();
   const description = String(body.description || "").trim();
-  if (!videoUrl || !/^https?:\/\//i.test(videoUrl)) return res.status(400).json({ ok: false, error: "bad_video_url", detail: "Give a public https:// video URL (9:16, 3–90 seconds)." });
+  if (!videoUrl || !/^https?:\/\//i.test(videoUrl)) return sendErr(res, 400, { error: "bad_video_url", category: "validation", provider: "system", detail: "Give a public https:// video URL (9:16, 3–90 seconds)." });
   const r = await graph.publishReel(videoUrl, description);
   if (!r.ok) {
     store.addAudit({ action: "reel_failed", detail: r.error.message, result: `failed (${r.error.code})` });
-    return res.status(503).json({ ok: false, error: r.error.code, detail: r.error.message });
+    return failGraph(res, r);
   }
   store.addAudit({ action: "reel_published", postId: r.data.video_id || null, detail: "Reel published (video_id returned; Reels cannot be read back via API).", result: "published" });
   res.json({ ok: true, videoId: r.data.video_id || null });
@@ -833,7 +1306,7 @@ router.post("/reels", async (req, res) => {
 // /me/accounts fails /posts with (#10) — this shows the Page token's own list.
 router.get("/debug-token", async (req, res) => {
   const r = await graph.call({ path: "/me/permissions" });
-  if (!r.ok) return res.status(503).json({ ok: false, error: r.error.code, detail: r.error.message });
+  if (!r.ok) return failGraph(res, r);
   res.json({ ok: true, permissions: (r.data.data || []).map((p) => ({ permission: p.permission, status: p.status })) });
 });
 
@@ -848,7 +1321,7 @@ router.get("/debug-token", async (req, res) => {
 // route. Remove it once the Page is wired. No token value is ever logged.
 router.post("/exchange", async (req, res) => {
   const r = await graph.fetchPageTokens();
-  if (!r.ok) return res.status(503).json({ ok: false, error: r.error.code, detail: r.error.message });
+  if (!r.ok) return failGraph(res, r);
   res.json({ ok: true, pages: r.pages });
 });
 
@@ -960,8 +1433,12 @@ async function publishChatPost(topic, scheduleAt) {
   return { ok: true, postId, permalink, title };
 }
 
-async function executeChatAction(action, params) {
+async function executeChatAction(action, params, job) {
   const p = params || {};
+  // Best-effort cancel: POST /api/chat/:id/cancel sets job.cancelled;
+  // execution checks it between steps and aborts. An in-flight Graph /
+  // Gemini fetch is not killed mid-flight — the result is dropped instead.
+  if (job && job.cancelled) return { reply: "Cancel kar diya — kaam ruk gaya.", cancelled: true };
   switch (action) {
     case "post_now": {
       if (!String(p.topic || "").trim()) return { reply: "Kis topic par post karun? Topic likho — jaise 'Sabr par post karo'." };
@@ -992,8 +1469,9 @@ async function executeChatAction(action, params) {
     case "scan_comments": {
       const gate = autoReplyGate();
       if (!gate.ok) return { reply: gate.reply };
-      const s = await scanAndReply();
+      const s = await scanAndReplyCapped(null, job);
       if (!s.ok) return { reply: `Comments check nahi ho sake: ${s.error.message || s.error.code}` };
+      if (s.stoppedOnQuota) return { reply: `Gemini quota khatam ho gaya — ${s.replied.length} comment ka jawab de diya, baaki baad mein. Thodi der baad dobara "comments check karo" likho.` };
       if (!s.replied.length) return { reply: s.unanswered.length ? `${s.unanswered.length} comment mile lekin jawab nahi de saka.` : "Koi naya comment nahi mila — sab ka jawab ho chuka hai." };
       const lines = s.replied.map((x) => `• "${(x.comment || "").slice(0, 60)}" → "${(x.reply || "").slice(0, 60)}"`).join("\n");
       return { reply: `${s.replied.length} comment ka jawab de diya:\n${lines}`, result: { replied: s.replied.length } };
@@ -1089,7 +1567,11 @@ async function executeChatAction(action, params) {
       const done = [], failed = [];
       // Batches of 50 in parallel (not all at once) so a very large bulk
       // delete does not burst hundreds of simultaneous API calls.
+      // Cancel is checked between batches (not mid-batch).
       for (let start = 0; start < ids.length; start += 50) {
+        if (job && job.cancelled) {
+          return { reply: `Cancel kar diya — ${done.length} post delete ho chuki, baaki reh gayi.`, result: { deleted: done.length, failed: failed.length, cancelled: true }, cancelled: true };
+        }
         const batchIds = ids.slice(start, start + 50);
         const batchLabels = labels.slice(start, start + 50);
         const results = await Promise.allSettled(batchIds.map((id) => graph.deletePost(id)));
@@ -1108,9 +1590,207 @@ async function executeChatAction(action, params) {
   }
 }
 
+// --- Dashboard chat, streaming (PagePilot, 30 Nov 2026) ---
+// POST /api/chat/stream — Server-Sent Events. Same routing + execution as
+// POST /api/chat, but with progress events. Events:
+//   job    {jobId}                         — emitted first; cancel via POST /api/chat/:id/cancel
+//   stage  {stage:"thinking"|"working"|"executing", label}
+//   step   {step, total, label, state:"active"|"done"|"failed"}
+//   delta  {text}                         — streamed reply text, `answer` actions ONLY, real Gemini streaming
+//   result {reply, action, result}        — final reply (single event when streaming is unavailable)
+//   error  {error, category, provider, detail, retryAfterSeconds, retryable, rateLimited}
+//   done   {jobId}
+// NEVER fake streaming: if Gemini streaming is unavailable, the full
+// reply is sent as a single `result` (no deltas). Tool actions never get
+// deltas. POST /api/chat stays untouched as the fallback.
+
+const CHAT_STEP_LABELS = {
+  post_now: ["Title + description likhna", "Facebook par publish karna"],
+  draft_post: ["Title + description likhna", "Draft save karna"],
+  schedule_post: ["Title + description likhna", "Facebook par schedule karna"],
+  scan_comments: ["Comments parhna", "Jawab dena"],
+  show_status: ["Page status parhna"],
+  show_trends: ["Page data parhna", "Web trends dhoondhna"],
+  suggest_topics: ["Topics banana"],
+  queue_auto: ["Topics banana", "Queue mein dalna"],
+  run_auto: ["Queue se agla post publish karna"],
+  pause: ["Pause karna"],
+  resume: ["Resume karna"],
+  edit_post: ["Post dhoondhna", "Edit karna"],
+  delete_post: ["Post dhoondhna"],
+  delete_old: ["Purani posts list karna"],
+  delete_bulk: ["Posts delete karna"],
+  answer: ["Jawab likhna"],
+  cancelled: ["Cancel karna"],
+};
+
+router.post("/chat/stream", async (req, res) => {
+  const message = String((req.body && req.body.message) || "").trim();
+  if (!message) return sendErr(res, 400, { error: "empty_message", category: "validation", provider: "system", detail: "Message is empty." });
+  const history = Array.isArray(req.body && req.body.history) ? req.body.history.slice(-6) : [];
+  res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" });
+  const jobId = `chat-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  const job = store.registerJob(jobId);
+  const cancelledErr = () => ({ error: "cancelled", category: "server", provider: "system", detail: "Chat job cancelled.", retryAfterSeconds: null, retryable: false, rateLimited: false });
+  const send = (event, data) => {
+    try {
+      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    } catch (e) { /* client gone */ }
+  };
+  const isCancelled = () => !!(job && job.cancelled);
+  const finish = () => {
+    send("done", { jobId });
+    try {
+      res.end();
+    } catch (e) { /* already closed */ }
+    store.removeJob(jobId);
+  };
+  // Client abort is the primary cancel (serverless caveat: the in-memory
+  // flag only lives in this instance — closing the connection stops the
+  // stream, and the flag stops work between steps). NOTE: listen on the
+  // RESPONSE close, not the request close — req 'close' fires as soon as
+  // the small POST body is received, which would cancel every stream
+  // immediately. res 'close' fires when the client disconnects (or after
+  // res.end, when the job is already removed — harmless).
+  res.on("close", () => { store.cancelJob(jobId); });
+  send("job", { jobId });
+  try {
+    send("stage", { stage: "thinking", label: "Samajh raha hoon..." });
+    // Pending confirmation ("haan"/"nahi") — same rule as POST /api/chat,
+    // in-memory pending only (the stateless history fallback stays on
+    // POST /api/chat).
+    const pending = store.getPendingChatAction();
+    const yes = isPureApproval(message);
+    const no = /^(nahi|nahin|no|ruko|cancel|mat karo|rehne do|ruk jao)\b/i.test(message);
+    if (pending && (yes || no)) {
+      store.clearPendingChatAction();
+      if (no) {
+        send("result", { reply: "Theek hai, nahi kiya — woh post waisi hi hai.", action: "cancelled", result: null });
+        return finish();
+      }
+      send("stage", { stage: "executing", label: "Kar raha hoon..." });
+      if (pending.action === "delete_post") {
+        const r = await graph.deletePost(pending.params.postId);
+        if (isCancelled()) {
+          send("error", cancelledErr());
+          return finish();
+        }
+        if (!r.ok) {
+          send("result", { reply: `Delete nahi hui: ${r.error.message} — Business Suite se manually delete kar do.`, action: "delete_post", result: null });
+          return finish();
+        }
+        store.addAudit({ action: "deleted", postId: pending.params.postId, detail: "Post deleted (via chat).", result: "deleted" });
+        send("result", { reply: "Post delete ho gayi.", action: "delete_post", result: { postId: pending.params.postId } });
+        return finish();
+      }
+      const done = await executeChatAction(pending.action, pending.params, job);
+      if (isCancelled() || done.cancelled) {
+        send("error", cancelledErr());
+        return finish();
+      }
+      send("result", { reply: done.reply, action: pending.action, result: done.result || null });
+      return finish();
+    }
+    if (isCancelled()) {
+      send("error", cancelledErr());
+      return finish();
+    }
+    const nowIso = new Date(Date.now() + 5 * 60 * 60 * 1000).toISOString().replace("Z", "+05:00");
+    const g = await generateChatAction(message, nowIso, history);
+    if (isCancelled()) {
+      send("error", cancelledErr());
+      return finish();
+    }
+    if (!g.ok) {
+      send("error", normalizeGemini(g));
+      return finish();
+    }
+    const action = g.action;
+    const params = g.params || {};
+    // delete_post always asks first (same as POST /api/chat).
+    if (action === "delete_post") {
+      send("stage", { stage: "working", label: "Post dhoondh raha hoon..." });
+      const post = await findPostByMatch(params.match || "");
+      if (!post) {
+        send("result", { reply: `Woh post nahi mili — "${params.match || ""}" wali koi post nazar nahi aa rahi.`, action, result: null });
+        return finish();
+      }
+      store.setPendingChatAction({ action, params: { postId: post.id, match: params.match } });
+      send("result", { reply: `Yeh post delete kar dun?\n"${(post.message || "").slice(0, 120)}"\n"Haan" likho to delete kar dunga, "nahi" likho to nahi karunga.`, action, result: { postId: post.id } });
+      return finish();
+    }
+    if (action === "answer") {
+      send("stage", { stage: "working", label: "Jawab likh raha hoon..." });
+      send("step", { step: 1, total: 1, label: "Jawab likhna", state: "active" });
+      let streamed = "";
+      let gotDelta = false;
+      const s = await generateChatAnswerStream(message, history, (piece) => {
+        gotDelta = true;
+        streamed += piece;
+        send("delta", { text: piece });
+      });
+      if (isCancelled()) {
+        send("error", cancelledErr());
+        return finish();
+      }
+      send("step", { step: 1, total: 1, label: "Jawab likhna", state: "done" });
+      if (s.ok) {
+        send("result", { reply: s.text, action, result: null });
+        return finish();
+      }
+      // Streaming unavailable — full reply as ONE result, no fake deltas.
+      // (If some deltas already arrived, the partial text is the reply and
+      // the stream error is flagged honestly.)
+      send("result", {
+        reply: gotDelta ? streamed : (g.reply || params.text || "Samajh nahi aaya — dobara likho."),
+        action,
+        result: null,
+        streamFallback: true,
+        ...(gotDelta ? { streamIncomplete: true, streamError: s.reason } : { streamError: s.reason }),
+      });
+      return finish();
+    }
+    // Tool action: stage + step events as execution progresses; steps
+    // complete ONLY after the execution returns successfully.
+    const labels = CHAT_STEP_LABELS[action] || ["Kaam kar raha hoon"];
+    send("stage", { stage: "executing", label: `Executing: ${action}` });
+    send("step", { step: 1, total: labels.length, label: labels[0], state: "active" });
+    const done = await executeChatAction(action, params, job);
+    if (isCancelled() || done.cancelled) {
+      send("step", { step: 1, total: labels.length, label: labels[0], state: "failed" });
+      send("error", cancelledErr());
+      return finish();
+    }
+    labels.forEach((label, i) => send("step", { step: i + 1, total: labels.length, label, state: "done" }));
+    send("result", { reply: done.reply, action, result: done.result || null });
+    return finish();
+  } catch (e) {
+    send("error", { error: "server_error", category: "server", provider: "system", detail: (e && e.message) || "Chat stream failed.", retryAfterSeconds: null, retryable: true, rateLimited: false });
+    return finish();
+  }
+});
+
+// Best-effort cancel for a streaming chat job. Sets the in-memory flag;
+// execution checks it between steps and aborts. Serverless caveat: the
+// flag lives in this instance only, and an in-flight Graph/Gemini fetch
+// is not killed mid-flight — closing the SSE connection is the primary
+// cancel. Returns {ok, cancelled} — cancelled:false means no running job
+// with that id (it may already have finished).
+router.post("/chat/:id/cancel", (req, res) => {
+  const cancelled = store.cancelJob(req.params.id);
+  res.json({
+    ok: true,
+    cancelled,
+    id: req.params.id,
+    note: cancelled
+      ? "Cancel requested — the job stops between steps; close the stream to stop it immediately."
+      : "No running chat job with that id (it may have finished already).",
+  });
+});
+
 router.post("/chat", async (req, res) => {
   const message = String((req.body && req.body.message) || "").trim();
-  if (!message) return res.status(400).json({ ok: false, error: "empty_message" });
+  if (!message) return sendErr(res, 400, { error: "empty_message", category: "validation", provider: "system", detail: "Message is empty." });
   // Yaaddasht: dashboard pehle wali baat-cheet (last 6 messages) bhejta hai.
   const history = Array.isArray(req.body && req.body.history) ? req.body.history.slice(-6) : [];
   const lastAgent = [...history].reverse().find((h) => h && h.who === "agent" && typeof h.text === "string");
@@ -1175,7 +1855,7 @@ router.post("/chat", async (req, res) => {
   }
   const nowIso = new Date(Date.now() + 5 * 60 * 60 * 1000).toISOString().replace("Z", "+05:00");
   const g = await generateChatAction(message, nowIso, history);
-  if (!g.ok) return res.status(503).json({ ok: false, error: g.reason, reply: "Gemini se baat nahi ho rahi — thodi der baad phir likho." });
+  if (!g.ok) return failGemini(res, g, 503, { reply: "Gemini se baat nahi ho rahi — thodi der baad phir likho." });
   const action = g.action;
   const params = g.params || {};
   if (action === "delete_post") {
@@ -1197,14 +1877,14 @@ router.post("/chat", async (req, res) => {
 
 router.post("/webhook/subscribe", async (req, res) => {
   const r = await graph.subscribeApp();
-  if (!r.ok) return res.status(503).json({ ok: false, error: r.error.code, detail: r.error.message });
+  if (!r.ok) return failGraph(res, r);
   store.addAudit({ action: "webhook_subscribed", detail: "Page subscribed to feed webhook (comments).", result: "subscribed" });
   res.json({ ok: true, subscribed: r.subscribed, webhookConfigured: Boolean(config.webhookVerifyToken) });
 });
 
 router.get("/webhook/status", async (req, res) => {
   const r = await graph.getSubscribedApps();
-  if (!r.ok) return res.status(503).json({ ok: false, error: r.error.code, detail: r.error.message });
+  if (!r.ok) return failGraph(res, r);
   res.json({ ok: true, webhookConfigured: Boolean(config.webhookVerifyToken), subscribedApps: r.apps });
 });
 

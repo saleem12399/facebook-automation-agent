@@ -17,9 +17,51 @@ const config = require("./config");
 
 const CURRENT_MODEL = "gemini-3.6-flash";
 
+// Every Gemini fetch aborts after 25s (contract: timeout -> category
+// "timeout"). No request may hang the dashboard.
+const GEMINI_TIMEOUT_MS = 25000;
+
 function resolveModel(name) {
   const clean = String(name || "").trim().replace(/^models\//, "");
   return clean || CURRENT_MODEL;
+}
+
+// Google returns the wait time in the 429 error body:
+// error.details[] has a RetryInfo entry with retryDelay like "30s".
+// Parse it ("30s" -> 30) — never guess a backoff. NO retry on 429:
+// the caller surfaces retryAfterSeconds and the dashboard offers a
+// manual Retry button instead.
+function parseRetryDelaySeconds(errBody) {
+  const details = (errBody && errBody.error && errBody.error.details) || [];
+  for (const d of details) {
+    if (!d || typeof d !== "object") continue;
+    const type = String(d["@type"] || "");
+    if (!type.includes("RetryInfo")) continue;
+    const m = String(d.retryDelay || "").match(/([\d.]+)\s*s/);
+    if (m) return Math.ceil(parseFloat(m[1]));
+  }
+  return null;
+}
+
+// Read a failed Gemini response body once: human detail + retry delay.
+// Returns {detail, retryAfterSeconds}.
+async function readGeminiError(res) {
+  let errBody = {};
+  try {
+    errBody = await res.json();
+  } catch (e) { /* ignore — no JSON body */ }
+  return {
+    detail: ((errBody && errBody.error && errBody.error.message) || "").slice(0, 200),
+    retryAfterSeconds: res.status === 429 ? parseRetryDelaySeconds(errBody) : null,
+  };
+}
+
+function geminiHttpReason(status, detail) {
+  return `gemini_http_${status}${detail ? `: ${detail}` : ""}`;
+}
+
+function isTimeoutError(e) {
+  return !!e && (e.name === "AbortError" || /timed out|aborted/i.test(e.message || ""));
 }
 
 const PAGE_VOICE = [
@@ -39,6 +81,7 @@ async function callGenerateContent(model, { brief }) {
       contents: [{ role: "user", parts: [{ text: brief }] }],
       generationConfig: { temperature: 0.7, maxOutputTokens: 8192 },
     }),
+    signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
   });
 }
 
@@ -56,12 +99,8 @@ async function generateCaption(brief) {
       res = await callGenerateContent(CURRENT_MODEL, { brief: String(brief).trim() });
     }
     if (!res.ok) {
-      let detail = "";
-      try {
-        const errBody = await res.json();
-        detail = (errBody?.error?.message || "").slice(0, 200);
-      } catch (e) { /* ignore */ }
-      return { ok: false, reason: `gemini_http_${res.status}${detail ? `: ${detail}` : ""}` };
+      const parsed = await readGeminiError(res);
+      return { ok: false, reason: geminiHttpReason(res.status, parsed.detail), retryAfterSeconds: parsed.retryAfterSeconds, rateLimited: res.status === 429 };
     }
     const data = await res.json();
     const text = (data?.candidates?.[0]?.content?.parts || [])
@@ -71,6 +110,7 @@ async function generateCaption(brief) {
     if (!text) return { ok: false, reason: "gemini_empty" };
     return { ok: true, text, model };
   } catch (e) {
+    if (isTimeoutError(e)) return { ok: false, reason: "timeout" };
     return { ok: false, reason: `gemini_error_${e.message || "network"}` };
   }
 }
@@ -128,17 +168,14 @@ async function generateTitleDescription(brief) {
         contents: [{ role: "user", parts: [{ text: prompt }] }],
         generationConfig: { temperature: 0.7, maxOutputTokens: 8192 },
       }),
+      signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
     });
     if (!res.ok && res.status === 404 && model !== CURRENT_MODEL) {
       res = await callGenerateContent(CURRENT_MODEL, { brief: prompt });
     }
     if (!res.ok) {
-      let detail = "";
-      try {
-        const errBody = await res.json();
-        detail = (errBody?.error?.message || "").slice(0, 200);
-      } catch (e) { /* ignore */ }
-      return { ok: false, reason: `gemini_http_${res.status}${detail ? `: ${detail}` : ""}` };
+      const parsed = await readGeminiError(res);
+      return { ok: false, reason: geminiHttpReason(res.status, parsed.detail), retryAfterSeconds: parsed.retryAfterSeconds, rateLimited: res.status === 429 };
     }
     const data = await res.json();
     const text = (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("").trim();
@@ -152,6 +189,7 @@ async function generateTitleDescription(brief) {
       model,
     };
   } catch (e) {
+    if (isTimeoutError(e)) return { ok: false, reason: "timeout" };
     return { ok: false, reason: `gemini_error_${e.message || "network"}` };
   }
 }
@@ -219,6 +257,7 @@ async function generateChatAction(message, nowIso, history) {
         contents: [{ role: "user", parts: [{ text: String(message).slice(0, 1000) }] }],
         generationConfig: { temperature: 0.3, maxOutputTokens: 2048 },
       }),
+      signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
     });
     if (!res.ok && res.status === 404 && model !== CURRENT_MODEL) {
       res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${CURRENT_MODEL}:generateContent`, {
@@ -229,15 +268,12 @@ async function generateChatAction(message, nowIso, history) {
           contents: [{ role: "user", parts: [{ text: String(message).slice(0, 1000) }] }],
           generationConfig: { temperature: 0.3, maxOutputTokens: 2048 },
         }),
+        signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
       });
     }
     if (!res.ok) {
-      let detail = "";
-      try {
-        const errBody = await res.json();
-        detail = (errBody?.error?.message || "").slice(0, 200);
-      } catch (e) { /* ignore */ }
-      return { ok: false, reason: `gemini_http_${res.status}${detail ? `: ${detail}` : ""}` };
+      const parsed = await readGeminiError(res);
+      return { ok: false, reason: geminiHttpReason(res.status, parsed.detail), retryAfterSeconds: parsed.retryAfterSeconds, rateLimited: res.status === 429 };
     }
     const data = await res.json();
     const text = (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("").trim();
@@ -253,8 +289,99 @@ async function generateChatAction(message, nowIso, history) {
       return { ok: true, action: "answer", params: { text }, reply: text };
     }
   } catch (e) {
+    if (isTimeoutError(e)) return { ok: false, reason: "timeout" };
     return { ok: false, reason: `gemini_error_${e.message || "network"}` };
   }
 }
 
-module.exports = { generateCaption, generateTopics, generateTitleDescription, generateCommentReply, generateChatAction };
+// Streaming chat answer (PagePilot chat stream, POST /api/chat/stream).
+// Real streaming only: streamGenerateContent with alt=sse, text is emitted
+// to onDelta(chunk) as it arrives — never re-emitted from a finished reply
+// (no fake streaming). Used ONLY for `answer` actions; tool actions never
+// get deltas. If streaming is unavailable (no key, 429, 404, network) the
+// caller falls back to the full reply as a single `result` event.
+// Returns {ok:true, text} or {ok:false, reason, retryAfterSeconds,
+// rateLimited}. Keeps the 404-model fallback; NO retry on 429.
+async function generateChatAnswerStream(message, history, onDelta) {
+  if (!config.geminiApiKey) {
+    return { ok: false, reason: "gemini_not_configured" };
+  }
+  const hist = Array.isArray(history) ? history.slice(-6) : [];
+  const histText = hist.length
+    ? "Pehli wali baat-cheet:\n" + hist.map((h) => `${h.who === "you" ? "User" : "Agent"}: ${String(h.text || "").slice(0, 200)}`).join("\n")
+    : "Pehli wali baat-cheet: (koi nahi)";
+  const system = [
+    "You are the agent for the Facebook Page Entertaiment Hub (Islamic/educational reminders, ~18,000 followers). The owner (Saleem) speaks Roman Urdu.",
+    "Answer his question or chat with him in simple Roman Urdu, 1–3 short lines. Never invent a post, a number, or a time. If you do not know, say so plainly.",
+    histText,
+  ].join("\n");
+  const body = {
+    system_instruction: { parts: [{ text: system }] },
+    contents: [{ role: "user", parts: [{ text: String(message).slice(0, 1000) }] }],
+    generationConfig: { temperature: 0.5, maxOutputTokens: 1024 },
+  };
+  const streamUrl = (model) => `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`;
+  const model = resolveModel(config.geminiModel);
+  async function doStream(m) {
+    return fetch(streamUrl(m), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": config.geminiApiKey },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
+    });
+  }
+  try {
+    let res = await doStream(model);
+    if (!res.ok && res.status === 404 && model !== CURRENT_MODEL) {
+      res = await doStream(CURRENT_MODEL);
+    }
+    if (!res.ok) {
+      const parsed = await readGeminiError(res);
+      return { ok: false, reason: geminiHttpReason(res.status, parsed.detail), retryAfterSeconds: parsed.retryAfterSeconds, rateLimited: res.status === 429 };
+    }
+    if (!res.body || typeof res.body.getReader !== "function") {
+      return { ok: false, reason: "gemini_stream_unavailable" };
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let text = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let idx;
+      while ((idx = buffer.indexOf("\n")) !== -1) {
+        const line = buffer.slice(0, idx).trim();
+        buffer = buffer.slice(idx + 1);
+        if (!line.startsWith("data:")) continue;
+        const payload = line.slice(5).trim();
+        if (!payload || payload === "[DONE]") continue;
+        let chunk;
+        try {
+          chunk = JSON.parse(payload);
+        } catch (e) {
+          continue;
+        }
+        const piece = (chunk?.candidates?.[0]?.content?.parts || [])
+          .map((p) => p.text || "")
+          .join("");
+        if (piece) {
+          text += piece;
+          if (typeof onDelta === "function") {
+            try {
+              onDelta(piece);
+            } catch (e) { /* a failing callback must not kill the stream */ }
+          }
+        }
+      }
+    }
+    if (!text.trim()) return { ok: false, reason: "gemini_empty" };
+    return { ok: true, text: text.trim() };
+  } catch (e) {
+    if (isTimeoutError(e)) return { ok: false, reason: "timeout" };
+    return { ok: false, reason: `gemini_error_${e.message || "network"}` };
+  }
+}
+
+module.exports = { generateCaption, generateTopics, generateTitleDescription, generateCommentReply, generateChatAction, generateChatAnswerStream };

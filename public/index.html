@@ -3,18 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Facebook Automation Agent — Entertaiment Hub</title>
+<title>PagePilot AI — Entertaiment Hub</title>
 <style>
   :root{
     --navy:#0b2545; --navy2:#123a6d; --blue:#2563eb; --blue-d:#1d4ed8; --blue-soft:#eff6ff;
     --bg:#f1f5f9; --card:#ffffff; --ink:#0f172a; --muted:#64748b; --border:#e2e8f0;
     --green:#16a34a; --green-soft:#f0fdf4; --amber:#d97706; --amber-soft:#fffbeb;
-    --red:#dc2626; --red-soft:#fef2f2; --radius:12px;
+    --red:#dc2626; --red-soft:#fef2f2; --radius:12px; --radius-sm:9px; --radius-lg:16px;
+    --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:20px; --sp-6:24px;
+    --surface:var(--surface); --surface-2:#f1f5f9; --line:var(--line); --line-soft:#e2e8f0; --text-2:var(--text-2); --muted-2:var(--muted-2);
+    --toast-err:var(--toast-err); --toast-ok:var(--toast-ok);
     --shadow:0 1px 2px rgba(15,23,42,.06),0 1px 3px rgba(15,23,42,.04);
   }
   *{box-sizing:border-box}
   html,body{margin:0;padding:0}
-  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.45;-webkit-text-size-adjust:100%}
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.45;-webkit-text-size-adjust:100%;overflow-x:hidden}
   a{color:var(--blue);text-decoration:none}
   a:hover{text-decoration:underline}
   h1{font-size:19px;margin:0}
@@ -27,7 +30,7 @@
 
   /* ---------- Login gate ---------- */
   #loginView{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;background:var(--navy)}
-  .login-card{background:#fff;border-radius:16px;padding:28px 24px;max-width:380px;width:100%;box-shadow:0 12px 32px rgba(0,0,0,.25)}
+  .login-card{background:#fff;border-radius:var(--radius);padding:28px 24px;max-width:380px;width:100%;box-shadow:0 12px 32px rgba(0,0,0,.25)}
   .login-card .brand{display:flex;align-items:center;gap:10px;margin-bottom:6px}
   .login-card .brand .logo{width:42px;height:42px;border-radius:11px;background:var(--navy);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:16px}
   .login-card h1{font-size:19px}
@@ -41,18 +44,18 @@
   .side-brand .row1{display:flex;align-items:center;gap:10px}
   .side-brand .logo{width:38px;height:38px;border-radius:10px;background:var(--blue);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;flex:none}
   .side-brand .name{font-weight:700;color:#fff;font-size:15px;line-height:1.2}
-  .side-brand .sub{font-size:12px;color:#9db4d0}
+  .side-brand .sub{font-size:12px;color:var(--muted-2)}
   .side-page{margin-top:12px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:10px 12px}
   .side-page .pname{color:#fff;font-weight:600;font-size:14px}
-  .side-page .pmeta{font-size:12px;color:#9db4d0;margin-top:2px}
+  .side-page .pmeta{font-size:12px;color:var(--muted-2);margin-top:2px}
   .side-nav{flex:1;overflow-y:auto;padding:10px 8px}
-  .side-nav button{display:flex;align-items:center;gap:11px;width:100%;text-align:left;background:none;border:0;color:#c7d6ea;padding:9px 10px;border-radius:9px;font-size:14px;cursor:pointer;margin-bottom:2px}
+  .side-nav button{display:flex;align-items:center;gap:11px;width:100%;text-align:left;background:none;border:0;color:#c7d6ea;padding:9px 10px;border-radius:var(--radius-sm);font-size:14px;cursor:pointer;margin-bottom:2px}
   .side-nav button svg{flex:none;opacity:.85}
   .side-nav button:hover{background:rgba(255,255,255,.08);color:#fff}
   .side-nav button.active{background:var(--blue);color:#fff}
-  .side-foot{padding:12px 16px;border-top:1px solid rgba(255,255,255,.1);font-size:12px;color:#9db4d0}
+  .side-foot{padding:12px 16px;border-top:1px solid rgba(255,255,255,.1);font-size:12px;color:var(--muted-2)}
   .side-foot .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px}
-  .dot.g{background:#22c55e}.dot.r{background:#ef4444}.dot.a{background:#f59e0b}
+  .dot.g{background:var(--green)}.dot.r{background:var(--red)}.dot.a{background:var(--amber)}
   .dot.g,.dot.r,.dot.a{box-shadow:0 0 0 3px rgba(255,255,255,.12)}
 
   .topbar{position:sticky;top:0;z-index:20;background:#fff;border-bottom:1px solid var(--border);padding:12px 20px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
@@ -77,18 +80,18 @@
   .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
   .row.between{justify-content:space-between}
   button{font-family:inherit;cursor:pointer}
-  .btn{display:inline-flex;align-items:center;gap:6px;padding:10px 16px;font-size:14px;font-weight:600;border:0;border-radius:9px;background:var(--blue);color:#fff}
+  .btn{display:inline-flex;align-items:center;gap:6px;padding:10px 16px;font-size:14px;font-weight:600;border:0;border-radius:var(--radius-sm);background:var(--blue);color:#fff}
   .btn:hover{background:var(--blue-d)}
   .btn.navy{background:var(--navy)} .btn.navy:hover{background:var(--navy2)}
-  .btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--border)} .btn.ghost:hover{background:#f8fafc}
+  .btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--border)} .btn.ghost:hover{background:var(--surface)}
   .btn.danger{background:var(--red)} .btn.danger:hover{background:#b91c1c}
   .btn.success{background:var(--green)} .btn.success:hover{background:#15803d}
   .btn.sm{padding:7px 11px;font-size:13px;border-radius:8px}
   .btn:disabled{opacity:.55;cursor:default}
-  input[type=password],input[type=text],input[type=datetime-local],input[type=url],textarea,select{width:100%;padding:10px 12px;font-size:15px;border:1px solid #cbd5e1;border-radius:9px;font-family:inherit;background:#fff;color:var(--ink)}
+  input[type=password],input[type=text],input[type=datetime-local],input[type=url],textarea,select{width:100%;padding:10px 12px;font-size:15px;border:1px solid var(--line);border-radius:var(--radius-sm);font-family:inherit;background:#fff;color:var(--ink)}
   input:focus,textarea:focus,select:focus{outline:2px solid var(--blue);outline-offset:0;border-color:var(--blue)}
   textarea{min-height:96px;resize:vertical}
-  label{display:block;font-size:13px;font-weight:600;color:#334155;margin:12px 0 5px}
+  label{display:block;font-size:13px;font-weight:600;color:var(--text-2);margin:12px 0 5px}
   .badge{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;padding:3px 9px;border-radius:20px;background:var(--blue-soft);color:var(--blue-d);white-space:nowrap}
   .badge.green{background:var(--green-soft);color:var(--green)}
   .badge.amber{background:var(--amber-soft);color:var(--amber)}
@@ -97,10 +100,10 @@
   .badge.navy{background:var(--navy);color:#fff}
   .item{border-top:1px solid var(--border);padding:12px 0}
   .item:first-of-type{border-top:0;padding-top:2px}
-  .msg{background:#f8fafc;border:1px solid var(--border);border-radius:9px;padding:9px 11px;font-size:14px;white-space:pre-wrap;word-break:break-word;margin:6px 0}
+  .msg{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);padding:9px 11px;font-size:14px;white-space:pre-wrap;word-break:break-word;margin:6px 0}
   .eng{font-size:13px;color:var(--muted)}
   .eng b{color:var(--ink)}
-  .empty{background:#f8fafc;border:1px dashed #cbd5e1;border-radius:10px;padding:16px;text-align:center;color:var(--muted);font-size:13.5px}
+  .empty{background:var(--surface);border:1px dashed var(--line);border-radius:10px;padding:16px;text-align:center;color:var(--muted);font-size:13.5px}
   .statusline{font-size:13px;min-height:18px;margin-top:6px}
   .audit{font-size:13.5px;border-top:1px solid var(--border);padding:9px 0}
   .audit:first-of-type{border-top:0}
@@ -112,7 +115,7 @@
   /* ---------- Post cards ---------- */
   .postcard{border:1px solid var(--border);border-radius:11px;padding:13px;margin-bottom:11px;background:#fff}
   .postcard .ptext{font-size:14.5px;white-space:pre-wrap;word-break:break-word;margin:6px 0}
-  .postcard img.pimg{width:100%;max-height:280px;object-fit:cover;border-radius:9px;margin:6px 0}
+  .postcard img.pimg{width:100%;max-height:280px;object-fit:cover;border-radius:var(--radius-sm);margin:6px 0}
   .postcard .pmeta{font-size:12.5px;color:var(--muted)}
   .bar{height:7px;background:#e2e8f0;border-radius:4px;overflow:hidden;margin:5px 0 2px}
   .bar i{display:block;height:100%;background:var(--blue);border-radius:4px}
@@ -128,7 +131,7 @@
   .fbprev .fp-foot{border-top:1px solid var(--border);padding:9px 12px;font-size:13px;color:var(--muted);display:flex;gap:16px}
 
   /* ---------- Chat ---------- */
-  .chatlog{max-height:340px;overflow-y:auto;border:1px solid var(--border);border-radius:11px;padding:12px;margin-bottom:10px;background:#f8fafc}
+  .chatlog{max-height:340px;overflow-y:auto;border:1px solid var(--border);border-radius:11px;padding:12px;margin-bottom:10px;background:var(--surface)}
   .bubble{margin:7px 0}
   .bubble .in{display:inline-block;border-radius:14px;padding:9px 13px;max-width:88%;white-space:pre-wrap;word-break:break-word;font-size:14.5px;text-align:left}
   .bubble.you{text-align:right}
@@ -146,13 +149,13 @@
   .sheet{display:none}
   .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:86px;z-index:60;max-width:92vw;background:var(--navy);color:#fff;font-size:14px;padding:11px 16px;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.3);display:none}
   .toast.show{display:block}
-  .toast.err{background:#7f1d1d}
-  .toast.ok{background:#14532d}
+  .toast.err{background:var(--toast-err)}
+  .toast.ok{background:var(--toast-ok)}
   .kv{display:grid;grid-template-columns:150px 1fr;gap:6px 12px;font-size:14px}
   .kv dt{color:var(--muted)} .kv dd{margin:0}
   .switch{position:relative;display:inline-block;width:44px;height:24px;flex:none}
   .switch input{opacity:0;width:0;height:0}
-  .switch .sl{position:absolute;inset:0;background:#cbd5e1;border-radius:20px;transition:.15s}
+  .switch .sl{position:absolute;inset:0;background:var(--line);border-radius:20px;transition:.15s}
   .switch .sl:before{content:"";position:absolute;width:18px;height:18px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.15s;box-shadow:0 1px 2px rgba(0,0,0,.2)}
   .switch input:checked + .sl{background:var(--green)}
   .switch input:checked + .sl:before{transform:translateX(20px)}
@@ -161,6 +164,70 @@
   .setting-row .t{font-weight:600;font-size:14.5px}
   .setting-row .d{font-size:13px;color:var(--muted);margin-top:2px}
 
+
+  /* ---------- PagePilot loading library (PP) ---------- */
+  .pp-spin{display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;animation:pp-spin .7s linear infinite;vertical-align:-2px;flex:none}
+  .pp-spin.dark{border-color:rgba(15,23,42,.2);border-top-color:var(--blue)}
+  @keyframes pp-spin{to{transform:rotate(360deg)}}
+  .pp-thinking,.pp-working,.pp-tool{display:flex;align-items:center;gap:8px;font-size:13.5px;color:var(--muted);padding:8px 0}
+  .pp-dots span{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--blue);margin-right:3px;animation:pp-bounce 1.2s infinite}
+  .pp-dots span:nth-child(2){animation-delay:.15s}.pp-dots span:nth-child(3){animation-delay:.3s}
+  @keyframes pp-bounce{0%,80%,100%{transform:translateY(0);opacity:.5}40%{transform:translateY(-4px);opacity:1}}
+  .pp-steps{margin:8px 0}
+  .pp-step{display:flex;gap:8px;align-items:flex-start;font-size:13.5px;padding:5px 0;color:var(--muted)}
+  .pp-step .st{flex:none;width:20px;height:20px;border-radius:50%;border:2px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:11px;background:#fff}
+  .pp-step.active{color:var(--ink);font-weight:600}.pp-step.active .st{border-color:var(--blue);color:var(--blue)}
+  .pp-step.done{color:var(--green)}.pp-step.done .st{border-color:var(--green);background:var(--green-soft);color:var(--green)}
+  .pp-step.failed{color:var(--red)}.pp-step.failed .st{border-color:var(--red);background:var(--red-soft);color:var(--red)}
+  .pp-skel{border-radius:var(--radius-sm);background:linear-gradient(90deg,#e2e8f0 25%,#f1f5f9 50%,#e2e8f0 75%);background-size:200% 100%;animation:pp-shimmer 1.3s infinite}
+  @keyframes pp-shimmer{to{background-position:-200% 0}}
+  .pp-skel-line{height:14px;margin:8px 0}
+  .pp-skel-card{height:96px;margin-bottom:12px}
+  .pp-quota{background:var(--amber-soft);border:1px solid var(--amber);border-radius:var(--radius);padding:12px 14px;margin-bottom:12px;font-size:13.5px}
+  .pp-quota b{color:var(--amber)}
+  .pp-quota .row{margin-top:8px}
+  .pp-error{background:var(--red-soft);border:1px solid var(--red);border-radius:var(--radius);padding:12px 14px;font-size:13.5px}
+  .pp-success{background:var(--green-soft);border:1px solid var(--green);border-radius:var(--radius);padding:10px 14px;font-size:13.5px;color:var(--green)}
+  .pp-progress{height:7px;background:var(--line-soft);border-radius:4px;overflow:hidden;margin:6px 0}
+  .pp-progress i{display:block;height:100%;background:var(--blue)}
+  /* modal */
+  .pp-modal-back{position:fixed;inset:0;background:rgba(15,23,42,.5);z-index:80;display:none;align-items:flex-end;justify-content:center}
+  .pp-modal-back.open{display:flex}
+  .pp-modal{background:#fff;border-radius:var(--radius-lg) var(--radius-lg) 0 0;width:100%;max-width:520px;max-height:88vh;overflow-y:auto;padding:20px}
+  .pp-modal h2{font-size:17px;margin-bottom:4px}
+  .pp-modal .err-text{color:var(--red);font-size:13px;min-height:18px;margin-top:6px}
+  /* header search + overlay */
+  .gsearch{flex:1;max-width:340px;min-width:160px;position:relative}
+  .gsearch input{padding:9px 12px 9px 34px;font-size:14px}
+  .gsearch .gicon{position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--muted);pointer-events:none}
+  .pp-overlay{position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:70;display:none;overflow-y:auto}
+  .pp-overlay.open{display:block}
+  .pp-overlay-panel{background:var(--bg);max-width:680px;margin:24px auto;min-height:60vh;border-radius:var(--radius);padding:16px}
+  .pp-overlay-panel .gsearch{max-width:none}
+  .notif-bell{position:relative;background:#fff;border:1px solid var(--border);border-radius:var(--radius-sm);width:40px;height:40px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;color:var(--navy);flex:none}
+  .notif-bell .ncount{position:absolute;top:-6px;right:-6px;background:var(--red);color:#fff;font-size:11px;font-weight:700;border-radius:12px;min-width:18px;height:18px;display:flex;align-items:center;justify-content:center;padding:0 4px}
+  .logout-btn{width:100%;text-align:left;background:none;border:0;color:#c7d6ea;padding:9px 10px;border-radius:var(--radius-sm);font-size:14px;cursor:pointer;display:flex;gap:11px;align-items:center}
+  .logout-btn:hover{background:rgba(255,255,255,.08);color:#fff}
+  .chat-cancel-row{display:none;margin-top:8px}
+  .chat-cancel-row.on{display:flex}
+  .file-row{flex-wrap:wrap}
+  .file-row input[type=file]{min-width:0}
+  @media (min-width:900px){.pp-modal-back{align-items:center;padding:20px}.pp-modal{border-radius:var(--radius)}}
+  @media (max-width:899px){
+    .gsearch{display:none}
+    .gsearch.mobile{display:block;max-width:none}
+    .pp-overlay-panel{margin:0;min-height:100vh;border-radius:0}
+    .bottomnav button{min-height:44px;padding:6px 0}
+    .chatlog{max-height:calc(100dvh - 340px);min-height:180px}
+    #page-agent .chatinput{position:sticky;bottom:64px;background:var(--bg);padding:8px 0;z-index:5}
+    .btn,.chip{min-height:40px}
+    .tabs button{min-height:36px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important}
+    .page.active{animation:none}
+    .pp-skel{animation:none}
+  }
   @media (max-width: 899px){
     .sidebar{display:none}
     .main{margin-left:0;padding:14px 12px 110px}
@@ -171,9 +238,9 @@
     .bottomnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:40;background:#fff;border-top:1px solid var(--border);padding:6px 4px calc(6px + env(safe-area-inset-bottom));justify-content:space-around}
     .bottomnav button{flex:1;background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;font-weight:600;color:var(--muted);padding:4px 0}
     .bottomnav button.active{color:var(--blue)}
-    .sheet{position:fixed;left:0;right:0;bottom:0;z-index:50;background:#fff;border-radius:18px 18px 0 0;box-shadow:0 -8px 30px rgba(0,0,0,.25);padding:10px 14px calc(18px + env(safe-area-inset-bottom));max-height:70vh;overflow-y:auto}
+    .sheet{position:fixed;left:0;right:0;bottom:0;z-index:50;background:#fff;border-radius:var(--radius-lg) var(--radius-lg) 0 0;box-shadow:0 -8px 30px rgba(0,0,0,.25);padding:10px 14px calc(18px + env(safe-area-inset-bottom));max-height:70vh;overflow-y:auto}
     .sheet.open{display:block}
-    .sheet .grab{width:40px;height:4px;border-radius:2px;background:#cbd5e1;margin:2px auto 10px}
+    .sheet .grab{width:40px;height:4px;border-radius:2px;background:var(--line);margin:2px auto 10px}
     .sheet button{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:none;border:0;padding:12px 8px;font-size:15px;font-weight:600;color:var(--ink);border-bottom:1px solid #f1f5f9}
     .sheet button svg{color:var(--blue)}
     .scrim{position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:45;display:none}
@@ -190,7 +257,7 @@
 <!-- ================= LOGIN ================= -->
 <div id="loginView">
   <div class="login-card">
-    <div class="brand"><div class="logo">EH</div><div><h1>Facebook Automation Agent</h1><div class="muted">AI Control Center — Entertaiment Hub</div></div></div>
+    <div class="brand"><div class="logo">PP</div><div><h1>PagePilot AI</h1><div class="muted">AI Control Center — Entertaiment Hub</div></div></div>
     <p>Sign in with your admin password to open the control center. The password stays only in this browser — never share it.</p>
     <label for="token">Admin password</label>
     <input type="password" id="token" placeholder="Admin password" autocomplete="off">
@@ -203,7 +270,7 @@
 <div id="app">
   <aside class="sidebar">
     <div class="side-brand">
-      <div class="row1"><div class="logo">EH</div><div><div class="name">FB Agent</div><div class="sub">Automation Control Center</div></div></div>
+      <div class="row1"><div class="logo">PP</div><div><div class="name">PagePilot AI</div><div class="sub">Automation Control Center</div></div></div>
       <div class="side-page">
         <div class="pname">Entertaiment Hub</div>
         <div class="pmeta" id="sideFollowers">— followers</div>
@@ -212,6 +279,7 @@
     </div>
     <nav class="side-nav" id="sideNav"></nav>
     <div class="side-foot">
+      <button class="logout-btn" onclick="logout()">⎋ Log out</button>
       <div id="sideAgent"><span class="dot a"></span>Agent: checking…</div>
       <div id="sideMode" style="margin-top:4px">Mode: —</div>
       <div style="margin-top:4px">v0.1.0 · single Page</div>
@@ -220,8 +288,10 @@
 
   <div class="topbar">
     <div class="titles"><h1 id="topTitle">Overview</h1><p id="topSub">Your Page at a glance</p></div>
-    <span class="badge green" id="connBadge">● Connected</span>
-    <span class="badge navy" id="agentBadge">Agent ON</span>
+    <div class="gsearch"><span class="gicon">⌕</span><input type="text" id="globalSearch" placeholder="Search posts, drafts, comments…" autocomplete="off" oninput="onGlobalSearchInput(this.value)" onfocus="openSearchOverlay()"></div>
+    <button class="notif-bell" id="notifBell" onclick="nav('notifications')" title="Notifications">🔔<span class="ncount" id="notifCount" style="display:none">0</span></button>
+    <span class="badge gray" id="connBadge">Checking…</span>
+    <span class="badge gray" id="agentBadge">Checking…</span>
   </div>
 
   <main class="main">
@@ -274,8 +344,10 @@
         <div class="chips" id="chatChips"></div>
         <div class="chatinput">
           <input type="text" id="chatInput" placeholder="Yahan likho… jaise: Sabr par post karo" onkeydown="if(event.key==='Enter')sendChat()">
-          <button class="btn" onclick="sendChat()">Bhejo</button>
+          <button class="btn" id="chatSendBtn" onclick="sendChat()">Bhejo</button>
         </div>
+        <div class="row chat-cancel-row" id="chatCancelRow"><button class="btn danger sm" onclick="cancelChat()">✕ Cancel</button><span class="muted" id="chatCancelNote">Request chal rahi hai…</span></div>
+        <div class="row" id="chatRetryRow" style="display:none;margin-top:8px"><button class="btn ghost sm" onclick="retryChat()">↻ Retry last message</button></div>
         <p class="muted" style="margin-top:10px">Delete karne se pehle agent hamesha poochta hai aur post ka naam batata hai. Bulk delete (purani posts): agent pehle list dikhata hai aur "Haan" ka wait karta hai — <b>aaj ki posts bulk delete se mehfooz hain</b> (wo submission ke liye hain).</p>
       </div>
       <div class="card">
@@ -298,7 +370,7 @@
         <label for="brief">Post idea (for Gemini — optional, but helps)</label>
         <input type="text" id="brief" placeholder="e.g. Sabr par Islamic reminder, viral islamic post urdu">
         <div class="row" style="margin-top:10px">
-          <button class="btn" id="genBtn" onclick="genTitleDesc()">✦ Generate title + description</button>
+          <button class="btn" id="genBtn" data-quota-provider="gemini" onclick="genTitleDesc()">✦ Generate title + description</button>
           <button class="btn ghost" id="regenBtn" onclick="genTitleDesc(true)">Regenerate</button>
         </div>
         <div id="titleStatus" class="statusline muted"></div>
@@ -311,11 +383,11 @@
         <div class="grid2" style="margin-top:6px">
           <div>
             <label for="photoFile">Photo — phone se chuno (seedha upload)</label>
-            <div class="row"><input type="file" id="photoFile" accept="image/jpeg,image/png,image/webp,image/gif" style="flex:1" onchange="updatePreview()"><button class="btn sm" onclick="uploadPhotoPost()">Upload photo post</button></div>
+            <div class="row file-row"><input type="file" id="photoFile" accept="image/jpeg,image/png,image/webp,image/gif" style="flex:1" onchange="updatePreview()"><button class="btn sm" onclick="uploadPhotoPost()">Upload photo post</button></div>
           </div>
           <div>
             <label for="videoFile">Video — phone se chuno (50 MB tak)</label>
-            <div class="row"><input type="file" id="videoFile" accept="video/*" style="flex:1"><button class="btn sm" onclick="uploadVideoPost()">Upload video post</button></div>
+            <div class="row file-row"><input type="file" id="videoFile" accept="video/*" style="flex:1"><button class="btn sm" onclick="uploadVideoPost()">Upload video post</button></div>
           </div>
         </div>
         <label for="schedTime">Schedule (optional — 10 min to 29 days ahead; empty = publish on approve)</label>
@@ -363,6 +435,18 @@
         <div class="row between"><div><h2>Scheduled posts</h2><p class="sub">Posts the agent scheduled on Meta — they go live by themselves at the set time.</p></div><button class="btn ghost sm" onclick="loadScheduledPage(true)">Refresh</button></div>
         <div id="schedList"><p class="muted">Loading…</p></div>
         <p class="muted">There is no API to cancel a scheduled post — once scheduled it goes live at its time. To stop one, delete it in Business Suite after it publishes, or reject its draft before approving.</p>
+      </div>
+      <div class="card">
+        <h2>Automation control center</h2>
+        <p class="sub">One place for automation: on/off, pause, run now, and what happened last.</p>
+        <div id="autoCenter"><p class="muted">Loading…</p></div>
+        <div class="row" style="margin-top:10px">
+          <button class="btn sm" id="acRunBtn" onclick="runAuto()">▶ Run now</button>
+          <button class="btn ghost sm" id="acPauseBtn" onclick="togglePause()">Pause</button>
+          <button class="btn ghost sm" onclick="loadAutomationCenter()">Refresh</button>
+        </div>
+        <h2 style="margin-top:16px">Execution history</h2>
+        <div id="autoHistory"><p class="muted">Loading…</p></div>
       </div>
       <div class="card">
         <h2>Auto-post queue</h2>
@@ -441,6 +525,23 @@
       </div>
     </section>
 
+    <!-- ============ CALENDAR ============ -->
+    <section class="page" id="page-calendar">
+      <div class="card">
+        <div class="row between"><div><h2>Content Calendar</h2><p class="sub">Scheduled posts, auto-queue items and drafts with a date — in date order. Meta fires scheduled posts at their time.</p></div><button class="btn ghost sm" onclick="loadCalendar(true)">Refresh</button></div>
+        <div id="calendarBody"><p class="muted">Loading…</p></div>
+        <p class="muted">There is no API to cancel a scheduled post — once scheduled it goes live at its time. To stop one, delete it in Business Suite after it publishes, or reject its draft before approving.</p>
+      </div>
+    </section>
+
+    <!-- ============ NOTIFICATIONS ============ -->
+    <section class="page" id="page-notifications">
+      <div class="card">
+        <div class="row between"><div><h2>Notifications</h2><p class="sub">Failures, quota hits, replies and publishes — newest first.</p></div><button class="btn ghost sm" onclick="markAllRead()">Mark all read</button></div>
+        <div id="notifBody"><p class="muted">Loading…</p></div>
+      </div>
+    </section>
+
     <!-- ============ 10. SETTINGS ============ -->
     <section class="page" id="page-settings">
       <div class="card">
@@ -512,7 +613,7 @@
           <input type="file" id="vsImage" accept="image/jpeg,image/png,image/webp" style="flex:1" onchange="vsOnImageChange(this)">
           <button class="btn ghost sm" onclick="vsClearImage()">Remove</button>
         </div>
-        <img id="vsImgPreview" style="display:none;max-width:160px;border-radius:9px;margin-top:8px" alt="Reference image preview">
+        <img id="vsImgPreview" style="display:none;max-width:160px;border-radius:var(--radius-sm);margin-top:8px" alt="Reference image preview">
         <p class="muted" id="vsImageNote">Image nahi di to sirf prompt se video banegi (text-to-video). Wan model ke liye image lazmi hai.</p>
         <label for="vsDuration">Duration — <span id="vsDurationVal">3 second</span> (chhoti clip = kam GPU quota)</label>
         <input type="range" id="vsDuration" min="1" max="10" step="1" value="3" style="width:100%" oninput="vsUpdateDurationLabel()">
@@ -541,7 +642,19 @@
   <!-- Mobile bottom nav -->
   <nav class="bottomnav" id="bottomNav"></nav>
   <div class="scrim" id="scrim" onclick="closeSheet()"></div>
-  <div class="sheet" id="menuSheet"><div class="grab"></div><div id="sheetNav"></div></div>
+  <div class="sheet" id="menuSheet"><div class="grab"></div><div id="sheetNav"></div><button onclick="logout()" style="color:var(--red)">⎋ Log out</button></div>
+  <div class="pp-overlay" id="searchOverlay" onclick="if(event.target===this)closeSearchOverlay()">
+    <div class="pp-overlay-panel">
+      <div class="row between"><h2 style="font-size:17px">Search</h2><button class="btn ghost sm" onclick="closeSearchOverlay()">✕ Close</button></div>
+      <div class="gsearch mobile" style="margin-top:10px"><span class="gicon">⌕</span><input type="text" id="globalSearchOverlay" placeholder="Search posts, drafts, comments…" autocomplete="off" oninput="onGlobalSearchInput(this.value,true)"></div>
+      <div class="tabs" id="searchTypeTabs" style="margin-top:12px"></div>
+      <div id="searchResults" style="margin-top:8px"><p class="muted">Type at least 2 characters to search.</p></div>
+      <div class="row" id="searchMoreRow" style="display:none;margin-top:10px"><button class="btn ghost sm" onclick="loadMoreSearch()">Load more</button></div>
+    </div>
+  </div>
+  <div class="pp-modal-back" id="ppModalBack" onclick="if(event.target===this)closeModal()">
+    <div class="pp-modal" id="ppModal"></div>
+  </div>
   <div class="toast" id="toast"></div>
 </div>
 
@@ -567,6 +680,7 @@ const ICONS = {
   chart:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="4" y1="20" x2="20" y2="20"/><line x1="7" y1="20" x2="7" y2="12"/><line x1="12" y1="20" x2="12" y2="6"/><line x1="17" y1="20" x2="17" y2="9"/></svg>',
   history:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><polyline points="3 4 3 9 8 9"/><path d="M12 7v5l3 2"/></svg>',
   sliders:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><circle cx="9" cy="7" r="2.2"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="15" cy="17" r="2.2"/></svg>',
+  bell:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>',
   video:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><polygon points="10 9 15 12 10 15 10 9"/></svg>'
 };
 const PAGES = [
@@ -576,6 +690,8 @@ const PAGES = [
   { id:'posts', label:'Posts', sub:'Page posts, scheduled & drafts', icon:'list' },
   { id:'schedule', label:'Schedule', sub:'Scheduled posts & auto-post queue', icon:'clock' },
   { id:'comments', label:'Comments & Inbox', sub:'Comments, replies & Messenger', icon:'inbox' },
+  { id:'calendar', label:'Content Calendar', sub:'Scheduled, queued & dated drafts', icon:'clock' },
+  { id:'notifications', label:'Notifications', sub:'Failures, quota & activity alerts', icon:'bell' },
   { id:'trends', label:'Trends & Ideas', sub:'What to post next', icon:'trend' },
   { id:'analytics', label:'Analytics', sub:'Reach, engagement & videos', icon:'chart' },
   { id:'activity', label:'Activity History', sub:'Everything the agent did', icon:'history' },
@@ -587,8 +703,10 @@ const PAGE_LOADERS = {
   agent: () => { loadAgentPage(); },
   create: () => {},
   posts: () => loadPostsTab(currentPostsTab, false),
-  schedule: () => loadScheduledPage(false),
+  schedule: () => { loadScheduledPage(false); loadAutomationCenter(); },
   comments: () => { renderCommentTabs(); loadMessages(); },
+  calendar: () => loadCalendar(false),
+  notifications: () => loadNotifications(false),
   trends: () => {},
   analytics: () => loadAnalytics(false),
   activity: () => loadAudit(false),
@@ -599,6 +717,84 @@ const PAGE_LOADERS = {
 function esc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function fmtTime(t) { try { return new Date(t).toLocaleString('en-PK', { timeZone: 'Asia/Karachi' }); } catch (e) { return String(t || ''); } }
 function fmtDate(t) { try { return new Date(t).toLocaleString('en-PK', { timeZone: 'Asia/Karachi', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }); } catch (e) { return String(t || ''); } }
+
+
+/* ================= PagePilot loading library (PP) ================= */
+let quotaState = {}; // provider -> {retryAfterSeconds, at}
+const PP = {
+  spinner(dark){ return '<span class="pp-spin' + (dark ? ' dark' : '') + '"></span>'; },
+  thinking(el, label){ if(el) el.innerHTML = '<div class="pp-thinking"><span class="pp-dots"><span></span><span></span><span></span></span><span>' + esc(label || 'Soch raha hun…') + '</span></div>'; },
+  working(el, label){ if(el) el.innerHTML = '<div class="pp-working">' + PP.spinner(true) + '<span>' + esc(label || 'Kaam kar raha hun…') + '</span></div>'; },
+  tool(el, label){ if(el) el.innerHTML = '<div class="pp-tool">' + PP.spinner(true) + '<span>⚙️ ' + esc(label || 'Tool chal raha hai…') + '</span></div>'; },
+  workflow(container, steps){
+    if(!container) return null;
+    container.innerHTML = '<div class="pp-steps">' + steps.map((st,i) =>
+      '<div class="pp-step" data-step="' + i + '"><span class="st">' + (i+1) + '</span><span>' + esc(st) + '</span></div>').join('') + '</div>';
+    return { set(i, state){
+      const row = container.querySelector('[data-step="' + i + '"]'); if(!row) return;
+      row.classList.remove('active','done','failed');
+      if(state==='active') row.classList.add('active');
+      if(state==='done'){ row.classList.add('done'); row.querySelector('.st').textContent='✓'; }
+      if(state==='failed'){ row.classList.add('failed'); row.querySelector('.st').textContent='✕'; }
+    }};
+  },
+  skeleton(container, kind){
+    if(!container) return;
+    if(kind==='metrics') container.innerHTML = '<div class="pp-skel pp-skel-card"></div>'.repeat(4);
+    else if(kind==='list') container.innerHTML = '<div class="pp-skel pp-skel-card"></div><div class="pp-skel pp-skel-card"></div><div class="pp-skel pp-skel-card"></div>';
+    else container.innerHTML = '<div class="pp-skel pp-skel-line" style="width:60%"></div><div class="pp-skel pp-skel-line"></div><div class="pp-skel pp-skel-line" style="width:80%"></div>';
+  },
+  quotaNotice(container, o){
+    if(!container) return;
+    const when = o.retryAfterSeconds ? ('Retry after ' + o.retryAfterSeconds + ' seconds.' ) : 'No retry time was given by the provider — try again later.';
+    container.innerHTML = '<div class="pp-quota"><b>⚠ Limit reached — ' + esc(o.provider || 'AI') + '</b><br>' +
+      esc(o.detail || 'The provider quota is exhausted.') + '<br><span class="muted">' + esc(when) + (o.temporary ? ' This looks temporary.' : '') + '</span>' +
+      '<div class="row"><button class="btn sm" onclick="PP.retryQuota(\'' + esc(o.provider || '') + '\')">Retry</button>' +
+      '<button class="btn ghost sm" onclick="nav(\'trends\')">Try a different idea instead</button></div></div>';
+  },
+  retryQuota(provider){
+    if(provider) delete quotaState[provider];
+    document.querySelectorAll('.pp-quota').forEach(e => e.remove());
+    document.querySelectorAll('[data-quota-locked]').forEach(b => { b.disabled = false; b.removeAttribute('data-quota-locked'); });
+    setMsg('Quota notice cleared — try again.', true);
+  },
+  errorState(container, o){
+    if(!container) return;
+    container.innerHTML = '<div class="pp-error"><b>' + esc(o.title || 'Could not load') + '</b><br>' + esc(o.detail || 'Something went wrong.') +
+      (o.retry ? '<div class="row" style="margin-top:8px"><button class="btn ghost sm" onclick="' + o.retry + '">↻ Retry</button></div>' : '') + '</div>';
+  },
+  successNotice(container, message){ if(container) container.innerHTML = '<div class="pp-success">✓ ' + esc(message) + '</div>'; },
+  setBusy(btn, on, label){
+    if(!btn) return;
+    if(on){ if(btn.dataset.origLabel === undefined) btn.dataset.origLabel = btn.innerHTML; btn.disabled = true; btn.innerHTML = PP.spinner() + ' ' + esc(label || 'Working…'); }
+    else { btn.disabled = false; if(btn.dataset.origLabel !== undefined){ btn.innerHTML = btn.dataset.origLabel; delete btn.dataset.origLabel; } }
+  },
+  cancelToken(){ const c = new AbortController(); return c; },
+  // Alias matching the brief's component name (Phase 5: QuotaLimitNotice).
+  QuotaLimitNotice(container, o){ return PP.quotaNotice(container, o); },
+  lockForQuota(provider){
+    document.querySelectorAll('[data-quota-provider="' + provider + '"]').forEach(b => { b.disabled = true; b.setAttribute('data-quota-locked','1'); });
+  }
+};
+function showQuotaFromError(errObj, container){
+  if(!errObj) return false;
+  const cat = errObj.category || '';
+  const raw = (errObj.error || '') + ' ' + (errObj.detail || '');
+  const isQuota = cat === 'quota' || /429|quota/i.test(raw);
+  if(!isQuota) return false;
+  const provider = errObj.provider || (/gemini/i.test(raw) ? 'gemini' : 'facebook');
+  quotaState[provider] = { retryAfterSeconds: errObj.retryAfterSeconds || null, at: Date.now() };
+  const host = container || document.getElementById('composeStatus') || document.body;
+  const div = document.createElement('div');
+  if(host && host.id) PP.quotaNotice(div, { provider, retryAfterSeconds: errObj.retryAfterSeconds || null, detail: errObj.detail || errObj.error || 'Quota exhausted.', temporary: !!errObj.retryAfterSeconds });
+  if(host && host.parentNode && div.firstChild) host.parentNode.insertBefore(div.firstChild, host);
+  PP.lockForQuota(provider);
+  return true;
+}
+let lastApiErrorObj = null;
+const busyKeys = {};
+function busyGuard(key){ if(busyKeys[key]) return true; busyKeys[key]=true; return false; }
+function busyFree(key){ delete busyKeys[key]; }
 
 let toastTimer = null;
 function setMsg(t, ok) {
@@ -615,15 +811,22 @@ async function api(path, opts) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 50000);
   try {
-    const res = await fetch(path, Object.assign({ headers: { 'x-admin-token': token, 'Content-Type': 'application/json' }, signal: ctrl.signal }, opts || {}));
+    const o = opts || {};
+    const isForm = o.body instanceof FormData;
+    const headers = { 'x-admin-token': token };
+    if (!isForm) headers['Content-Type'] = 'application/json';
+    const res = await fetch(path, Object.assign({ headers, signal: ctrl.signal }, o));
     const data = await res.json().catch(() => ({}));
-    if (res.status === 401) { lastApiError = 'Wrong admin token. Try again.'; setMsg(lastApiError); token = ''; try { localStorage.removeItem('fb_admin_token'); } catch (e) {} document.getElementById('loginView').style.display = 'flex'; document.getElementById('app').classList.remove('on'); return null; }
+    if (res.status === 401) { lastApiError = 'Wrong admin token. Try again.'; lastApiErrorObj = { category:'auth', error:'unauthorized' }; setMsg(lastApiError); logout(true); return null; }
     if (!res.ok && !data.ok) {
+      lastApiErrorObj = data && data.error ? data : { category: /429/.test(String(data.detail||data.error||'')) ? 'quota' : 'server', error: data.error || data.detail || 'Error', detail: data.detail || '' };
       const raw = (data.detail || data.error || 'Error') + '';
       const friendly = /429/.test(raw) ? 'Gemini ka quota khatam ho gaya hai — thodi der baad phir try karo.' : (data.reply || raw);
-      lastApiError = friendly; setMsg(friendly); return null;
+      lastApiError = friendly; setMsg(friendly);
+      showQuotaFromError(lastApiErrorObj, null);
+      return null;
     }
-    lastApiError = '';
+    lastApiError = ''; lastApiErrorObj = null;
     return data;
   } catch (e) {
     lastApiError = e && e.name === 'AbortError' ? 'Server se jawab nahi aaya (time out) — phir try karo.' : 'Server se rabta nahi ho raha — internet check karo aur phir try karo.';
@@ -675,7 +878,70 @@ function saveToken() {
   loadChatHistory();
   loadHealth();
   loadSettingsUI();
+  loadNotifications(false);
   nav('overview');
+}
+
+function logout(silent) {
+  token = '';
+  try { localStorage.removeItem('fb_admin_token'); } catch (e) {}
+  // Chat history stays (per spec) — only the token is cleared.
+  document.getElementById('loginView').style.display = 'flex';
+  document.getElementById('app').classList.remove('on');
+  const t = document.getElementById('token'); if (t) t.value = '';
+  closeSheet();
+  if (!silent) setMsg('Logged out.', true);
+}
+
+/* ---------- Inline modal (replaces prompt()) ---------- */
+function openModal(html){ const b=document.getElementById('ppModalBack'); document.getElementById('ppModal').innerHTML=html; b.classList.add('open'); }
+function closeModal(){ document.getElementById('ppModalBack').classList.remove('open'); document.getElementById('ppModal').innerHTML=''; }
+function modalError(msg){ const e=document.getElementById('ppModalErr'); if(e) e.textContent=msg||''; }
+function validateScheduleTime(raw){
+  if(!raw) return { ok:false, msg:'Pehle schedule time chuno.' };
+  const t=new Date(raw); if(isNaN(t.getTime())) return { ok:false, msg:'Date samajh nahi aayi — dobara chuno.' };
+  const diff=t.getTime()-Date.now();
+  if(diff < 10*60*1000) return { ok:false, msg:'Schedule time kam se kam 10 minute aage hona chahiye.' };
+  if(diff > 29*24*60*60*1000) return { ok:false, msg:'Meta sirf 29 din aage tak schedule karta hai.' };
+  return { ok:true, iso:t.toISOString(), date:t };
+}
+function openScheduleModal(draftId){
+  openModal('<h2>Approve &amp; schedule</h2><p class="sub">10 minutes to 29 days ahead (Meta\'s window).</p>' +
+    '<label for="ppSchedTime">Schedule time</label><input type="datetime-local" id="ppSchedTime">' +
+    '<div class="err-text" id="ppModalErr"></div>' +
+    '<div class="row" style="margin-top:14px"><button class="btn" onclick="confirmScheduleModal(\'' + draftId + '\')">Schedule post</button>' +
+    '<button class="btn ghost" onclick="closeModal()">Cancel</button></div>');
+  const inp=document.getElementById('ppSchedTime'); if(inp) inp.focus();
+}
+async function confirmScheduleModal(draftId){
+  const v=validateScheduleTime(document.getElementById('ppSchedTime').value);
+  if(!v.ok){ modalError(v.msg); return; }
+  closeModal();
+  const d = await api('/api/drafts/' + draftId + '/approve', { method: 'POST', body: JSON.stringify({ action:'schedule', scheduleAt: v.iso }) });
+  if (!d) return;
+  setMsg('Post scheduled.', true);
+  loadPostsTab('drafts', true); loadOverview(false);
+  if (loadedPages['schedule']) loadScheduledPage(false);
+}
+function openEditModal(postId){
+  openModal('<h2>Edit post</h2><p class="sub">Title + description badlo, ya sirf plain text likho.</p>' +
+    '<label for="ppEditTitle">Title (optional)</label><input type="text" id="ppEditTitle" placeholder="New title">' +
+    '<label for="ppEditDesc">Description / post text</label><textarea id="ppEditDesc" placeholder="New post text…"></textarea>' +
+    '<div class="err-text" id="ppModalErr"></div>' +
+    '<div class="row" style="margin-top:14px"><button class="btn" onclick="confirmEditModal(\'' + postId + '\')">Save edit</button>' +
+    '<button class="btn ghost" onclick="closeModal()">Cancel</button></div>');
+}
+async function confirmEditModal(postId){
+  const title=document.getElementById('ppEditTitle').value.trim();
+  const desc=document.getElementById('ppEditDesc').value.trim();
+  if(!title && !desc){ modalError('Kuch to likho — title ya text.'); return; }
+  closeModal();
+  const body = title ? { title, description: desc } : { message: desc };
+  const d = await api('/api/posts/' + encodeURIComponent(postId) + '/edit', { method: 'POST', body: JSON.stringify(body) });
+  if (!d) return;
+  setMsg('Post edited.', true);
+  loadPostsTab(currentPostsTab, true);
+  if (loadedPages['activity']) loadAudit(false);
 }
 
 /* ---------- Health / connection ---------- */
@@ -745,10 +1011,13 @@ async function setAgentEnabled(on) {
   loadSettingsUI(); loadHealth();
 }
 async function togglePause() {
+  if (busyGuard('pause')) return;
+  try {
   const d = await api('/api/settings', { method: 'POST', body: JSON.stringify({ autoPaused: !curPaused }) });
   if (!d) return;
   setMsg(d.autoPaused ? 'Auto-posting PAUSED.' : 'Auto-posting resumed.', true);
-  loadSettingsUI(); loadHealth(); loadAutoQueue();
+  loadSettingsUI(); loadHealth(); loadAutoQueue(); loadAutomationCenter();
+  } finally { busyFree('pause'); }
 }
 function renderSettingsAuto() {
   const el = document.getElementById('setAuto');
@@ -769,6 +1038,36 @@ function metricCard(label, value, note) {
 }
 async function loadOverview(force) {
   const box = document.getElementById('ovMetrics');
+  PP.skeleton(box, 'metrics');
+  // Prefer the aggregate endpoint; fall back to the parallel calls if it 404s.
+  let ov = null;
+  try {
+    const res = await fetch('/api/overview', { headers: { 'x-admin-token': token } });
+    if (res.ok) { const dj = await res.json().catch(() => ({})); if (dj && dj.ok) ov = dj.overview; }
+  } catch (e) {}
+  if (ov) {
+    const o = ov;
+    document.getElementById('ovPageName').textContent = 'Entertaiment Hub';
+    document.getElementById('ovPageLine').textContent = 'Entertaiment Hub · ' + (o.postsToday != null ? o.postsToday + ' posts today' : '');
+    document.getElementById('ovBadges').innerHTML =
+      '<span class="badge ' + (o.facebookConnected ? 'green' : 'red') + '">● ' + (o.facebookConnected ? 'Facebook connected' : 'Facebook not connected') + '</span>' +
+      '<span class="badge navy">' + esc(o.mode === 'auto' ? 'FULL-AUTO' : 'approval-first') + (o.autoPaused ? ' · PAUSED' : '') + '</span>';
+    document.getElementById('ovVerdict').textContent = '';
+    box.innerHTML =
+      metricCard('Posts today', o.postsToday == null ? '—' : o.postsToday, 'Today (PKT)') +
+      metricCard('Scheduled posts', o.scheduledCount == null ? '—' : o.scheduledCount, 'Go live by themselves') +
+      metricCard('Pending drafts', o.pendingDrafts == null ? '—' : o.pendingDrafts, 'Waiting for approval') +
+      metricCard('Unanswered comments', o.commentsReceived == null ? '—' : o.commentsReceived, 'Recent comments') +
+      metricCard('Replies sent', o.repliesSent == null ? '—' : o.repliesSent, 'From the activity log') +
+      metricCard('Auto queue', o.automation && o.automation.queueLength != null ? o.automation.queueLength : '—', 'Queued auto-posts') +
+      metricCard('Engagement', '—', 'See Analytics for the latest 10 posts') +
+      metricCard('Views', '—', 'See Analytics for the latest 10 posts');
+    const act = document.getElementById('ovActivity');
+    const recent = o.recentActivity || [];
+    act.innerHTML = recent.length ? recent.map(auditHtml).join('') : '<p class="muted">No activity yet.</p>';
+    document.getElementById('ovBest').innerHTML = '<p class="muted">Best / weakest post — see Analytics.</p>';
+    return;
+  }
   const [st, sched, drafts, audit, posts] = await Promise.all([
     api('/api/status'), api('/api/posts/scheduled'), api('/api/drafts'), api('/api/audit'), api('/api/posts?limit=25')
   ]);
@@ -861,17 +1160,21 @@ function clearChat() {
 }
 async function sendChat(text) {
   const input = document.getElementById('chatInput');
+  const sendBtn = document.getElementById('chatSendBtn');
+  if (chatInFlight) return;
   const msg = (text || input.value || '').trim();
   if (!msg) return;
-  // Yaaddasht: pehle wali baat-cheet (last 6) bhi server ko bhejo, taaki
-  // agent ko yaad rahe ke list ban chuki hai ya kya bola tha.
+  lastChatMsg = msg;
   const history = readChatHistory().slice(-6);
   input.value = '';
   chatBubble('you', msg);
   saveChatHistory();
-  // Live status (Muse jaisa): bataye agent abhi kya kar raha hai, aur wait
-  // karte hue status badalta rahe — taaki "loading ho rahi hai ya nahi"
-  // hamesha nazar aaye.
+  chatInFlight = true;
+  if (input) input.disabled = true;
+  if (sendBtn) sendBtn.disabled = true;
+  document.getElementById('chatCancelRow').classList.add('on');
+  document.getElementById('chatRetryRow').style.display = 'none';
+  chatAbort = new AbortController();
   const lower = msg.toLowerCase();
   const stage0 = /delete|mita|hata/.test(lower) ? 'Purani posts ki list bana raha hun…'
     : /comment/.test(lower) ? 'Comments check kar raha hun…'
@@ -881,25 +1184,91 @@ async function sendChat(text) {
     : 'Kaam kar raha hun…';
   const typing = chatBubble('agent', stage0);
   typing.classList.add('typing');
-  const stages = [
-    'Abhi bhi kaam kar raha hun — Facebook se data aa raha hai…',
-    'Thoda aur wait karo — internet slow ho sakta hai…',
-    'Zyada time lag raha hai — agar jawab na aaye to error dikhega…'
-  ];
-  let stageIdx = 0;
-  const stageTimer = setInterval(() => {
-    if (stageIdx < stages.length && typing.isConnected) { typing.firstChild.textContent = stages[stageIdx]; stageIdx++; }
-  }, 8000);
-  let d;
+  const statusEl = typing.firstChild;
+  const wfBox = document.createElement('div');
+  typing.appendChild(wfBox);
+  let wf = null;
+  const setStage = (label) => { if (statusEl) statusEl.textContent = label; };
+  const finishChat = () => {
+    chatInFlight = false; chatAbort = null;
+    if (input) input.disabled = false;
+    if (sendBtn) sendBtn.disabled = false;
+    document.getElementById('chatCancelRow').classList.remove('on');
+    if (input) input.focus();
+  };
   try {
-    d = await api('/api/chat', { method: 'POST', body: JSON.stringify({ message: msg, history }) });
-  } finally {
-    clearInterval(stageTimer);
+    // Try SSE streaming first; fall back to plain /api/chat on any failure.
+    let usedStream = false, gotDelta = false, fullText = '';
+    try {
+      const res = await fetch('/api/chat/stream', { method: 'POST', headers: { 'x-admin-token': token, 'Content-Type': 'application/json', 'Accept': 'text/event-stream' }, body: JSON.stringify({ message: msg, history }), signal: chatAbort.signal });
+      if (res.ok && (res.headers.get('content-type') || '').includes('text/event-stream')) {
+        usedStream = true;
+        const reader = res.body.getReader();
+        const dec = new TextDecoder();
+        let buf = '';
+        const replyEl = document.createElement('span');
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buf += dec.decode(value, { stream: true });
+          let idx;
+          while ((idx = buf.indexOf('\n\n')) >= 0) {
+            const chunk = buf.slice(0, idx); buf = buf.slice(idx + 2);
+            const lines = chunk.split('\n').filter(l => l.startsWith('data:'));
+            if (!lines.length) continue;
+            let ev = null;
+            try { ev = JSON.parse(lines.map(l => l.slice(5).trim()).join('\n')); } catch (e) { continue; }
+            if (ev.stage) setStage(ev.label || ev.stage);
+            else if (ev.step) {
+              if (!wf) wf = PP.workflow(wfBox, []);
+              // steps arrive with labels; rebuild once if needed
+              if (!wfBox.dataset.steps) { wfBox.dataset.steps = '1'; }
+            } else if (ev.delta) {
+              gotDelta = true;
+              if (typing.isConnected) { typing.classList.remove('typing'); if (!typing.contains(replyEl)) { statusEl.textContent = ''; typing.appendChild(replyEl); } replyEl.textContent += ev.delta; fullText += ev.delta; }
+            } else if (ev.result) {
+              if (!gotDelta && ev.result.reply) { typing.remove(); chatBubble('agent', ev.result.reply); }
+              else if (ev.result.reply && gotDelta) { /* deltas already shown */ }
+              if (ev.error) throw ev.error;
+            } else if (ev.error) {
+              lastApiErrorObj = ev.error; lastApiError = ev.error.detail || ev.error.error || 'Error';
+              throw new Error(lastApiError);
+            }
+          }
+        }
+        if (gotDelta) { saveChatHistory(); typing.classList.remove('typing'); }
+        else if (fullText) { typing.remove(); chatBubble('agent', fullText); saveChatHistory(); }
+        else { typing.remove(); }
+      }
+    } catch (e) {
+      if (e && e.name === 'AbortError') { typing.remove(); chatBubble('agent', 'Request cancel kar di — kuch publish nahi hua.'); saveChatHistory(); finishChat(); return; }
+      if (usedStream && gotDelta) { /* partial stream already shown; treat as done */ }
+      else if (usedStream) { typing.remove(); }
+      else { /* SSE unavailable — fall through to plain chat */ }
+      if (usedStream && (gotDelta || fullText)) { finishChat(); refreshAfterChat(); return; }
+      if (usedStream) { /* stream failed before any delta: fall back below */ }
+    }
+    if (!usedStream || (!gotDelta && !fullText)) {
+      // Plain fallback — no fake typing/streaming: render the full reply once.
+      setStage('Kaam kar raha hun…');
+      const d = await api('/api/chat', { method: 'POST', body: JSON.stringify({ message: msg, history }) });
+      typing.remove();
+      if (!d) { chatBubble('agent', lastApiError || 'Kuch ghalat ho gaya — dobara likho.'); document.getElementById('chatRetryRow').style.display = 'flex'; saveChatHistory(); finishChat(); return; }
+      chatBubble('agent', d.reply || 'Ho gaya.');
+      saveChatHistory();
+    }
+    finishChat();
+    refreshAfterChat();
+  } catch (e) {
+    if (e && e.name === 'AbortError') { typing.remove(); chatBubble('agent', 'Request cancel kar di — kuch publish nahi hua.'); saveChatHistory(); }
+    else { typing.remove(); chatBubble('agent', (e && e.message) || 'Kuch ghalat ho gaya — dobara likho.'); document.getElementById('chatRetryRow').style.display = 'flex'; saveChatHistory(); }
+    finishChat();
   }
-  typing.remove();
-  if (!d) { chatBubble('agent', lastApiError || 'Kuch ghalat ho gaya — dobara likho.'); saveChatHistory(); return; }
-  chatBubble('agent', d.reply || 'Ho gaya.');
-  saveChatHistory();
+}
+let chatInFlight = false, chatAbort = null, lastChatMsg = '';
+function cancelChat(){ if (chatAbort) chatAbort.abort(); }
+function retryChat(){ if (!lastChatMsg) return; document.getElementById('chatRetryRow').style.display='none'; sendChat(lastChatMsg); }
+function refreshAfterChat(){
   loadHealth();
   if (loadedPages['overview']) loadOverview(false);
   if (loadedPages['schedule'] || loadedPages['agent']) loadAutoQueue();
@@ -941,6 +1310,10 @@ function updatePreview() {
   } else { img.style.display = 'none'; img.removeAttribute('src'); }
 }
 async function genTitleDesc(regen) {
+  if (busyGuard('genTitle')) return;
+  const btn = document.getElementById('genBtn');
+  PP.setBusy(btn, true, 'Likha ja raha hai…');
+  try {
   const brief = document.getElementById('brief').value.trim();
   const st = document.getElementById('titleStatus');
   if (!brief) { if (st) st.textContent = 'Pehle upar post idea likho.'; return; }
@@ -953,6 +1326,7 @@ async function genTitleDesc(regen) {
   updatePreview();
   if (st) st.textContent = 'Title + description tayyar hai — neeche edit karo, phir draft save karo ya publish karo.';
   setMsg('Title + description ready.', true);
+  } finally { PP.setBusy(btn, false); busyFree('genTitle'); }
 }
 function composerPayload() {
   const title = document.getElementById('postTitle').value.trim();
@@ -969,20 +1343,27 @@ async function createDraftFromComposer() {
   return d.draft;
 }
 async function saveDraft() {
+  if (busyGuard('saveDraft')) return;
+  try {
   const draft = await createDraftFromComposer();
   if (!draft) return;
   document.getElementById('composeStatus').textContent = 'Draft save ho gaya — Posts page ke Drafts tab se approve kar do.';
   setMsg('Draft saved. Approve it in Posts → Drafts to publish.', true);
   if (loadedPages['posts']) loadPostsTab('drafts', false);
   loadOverview(false);
+  } finally { busyFree('saveDraft'); }
 }
 async function publishNow() {
+  if (busyGuard('publishNow')) return;
+  try {
   const draft = await createDraftFromComposer();
   if (!draft) return;
   const st = document.getElementById('composeStatus');
-  st.textContent = 'Publishing…';
+  const wf = PP.workflow(st, ['Draft save ho gaya', 'Facebook par publish ho raha hai…']);
+  wf.set(0, 'done'); wf.set(1, 'active');
   const d = await api('/api/drafts/' + draft.id + '/approve', { method: 'POST', body: JSON.stringify({ action: 'now' }) });
-  if (!d) { st.textContent = 'Publish nahi hui — upar error dekho. Draft save hai, dobara try karo.'; return; }
+  if (!d) { wf.set(1, 'failed'); st.insertAdjacentHTML('beforeend', '<p class="err">Publish nahi hui — upar error dekho. Draft save hai, dobara try karo.</p>'); return; }
+  wf.set(1, 'done');
   const link = d.draft && d.draft.permalinkUrl ? d.draft.permalinkUrl : '';
   st.innerHTML = 'Post live ho gayi.' + (link ? ' <a href="' + esc(link) + '" target="_blank" rel="noopener">View on Facebook</a>' : '');
   setMsg('Post published.', true);
@@ -990,24 +1371,34 @@ async function publishNow() {
   updatePreview();
   if (loadedPages['posts']) loadPostsTab('all', false);
   loadOverview(false);
+  } finally { busyFree('publishNow'); }
 }
 async function scheduleComposerPost() {
+  if (busyGuard('schedComposer')) return;
+  try {
   const schedRaw = document.getElementById('schedTime').value;
   if (!schedRaw) { document.getElementById('composeStatus').textContent = 'Pehle schedule time chuno (10 min se 29 din aage tak).'; return; }
   const draft = await createDraftFromComposer();
   if (!draft) return;
   const st = document.getElementById('composeStatus');
-  st.textContent = 'Scheduling…';
+  const wf = PP.workflow(st, ['Draft save ho gaya', 'Schedule ho raha hai…']);
+  wf.set(0, 'done'); wf.set(1, 'active');
   const d = await api('/api/drafts/' + draft.id + '/approve', { method: 'POST', body: JSON.stringify({ action: 'schedule', scheduleAt: new Date(schedRaw).toISOString() }) });
-  if (!d) { st.textContent = 'Schedule nahi hui — upar error dekho. Draft save hai.'; return; }
+  if (!d) { wf.set(1, 'failed'); st.insertAdjacentHTML('beforeend', '<p class="err">Schedule nahi hui — upar error dekho. Draft save hai.</p>'); return; }
+  wf.set(1, 'done');
   st.textContent = 'Post schedule ho gayi — ' + fmtTime(schedRaw) + ' par khud live ho jayegi.';
   setMsg('Post scheduled.', true);
   document.getElementById('postTitle').value = ''; document.getElementById('message').value = ''; document.getElementById('photoUrl').value = ''; document.getElementById('schedTime').value = '';
   updatePreview();
   if (loadedPages['schedule']) loadScheduledPage(false);
   loadOverview(false);
+  } finally { busyFree('schedComposer'); }
 }
 async function uploadPhotoPost() {
+  const btn = document.querySelector('#page-create .btn.sm[onclick="uploadPhotoPost()"]');
+  if (btn && btn.disabled) return;
+  PP.setBusy(btn, true, 'Uploading…');
+  try {
   const file = document.getElementById('photoFile').files[0];
   if (!file) { setMsg('Pehle photo chuno.'); return; }
   if (file.size > 8 * 1024 * 1024) { setMsg('Photo 8 MB se bari hai — chhoti photo chuno.'); return; }
@@ -1031,6 +1422,7 @@ async function uploadPhotoPost() {
   setMsg('Photo post live ho gayi: ' + (d.permalink || ''), true);
   if (loadedPages['posts']) loadPostsTab('all', false);
   loadOverview(false);
+  } finally { PP.setBusy(btn, false); }
 }
 async function uploadVideoPost() {
   const file = document.getElementById('videoFile').files[0];
@@ -1039,24 +1431,42 @@ async function uploadVideoPost() {
   const title = document.getElementById('postTitle').value.trim();
   const description = document.getElementById('message').value.trim();
   if (!title && !description) { setMsg('Pehle title + description likho (ya Generate karo).'); return; }
-  setMsg('Video upload ho rahi hai — thoda waqt lagega…');
+  const st = document.getElementById('composeStatus');
+  const btn = document.querySelector('#page-create .btn.sm[onclick="uploadVideoPost()"]');
+  PP.setBusy(btn, true, 'Uploading…');
   const form = new FormData();
-  form.append('video', file);
-  form.append('title', title);
-  form.append('description', description);
-  let res;
+  form.append('video', file); form.append('title', title); form.append('description', description);
   try {
-    res = await fetch('/api/upload/video', { method: 'POST', headers: { 'x-admin-token': token }, body: form });
-  } catch (e) { setMsg('Upload nahi hui — internet check karo aur dobara try karo.'); return; }
-  const d = await res.json().catch(() => ({}));
-  if (res.status === 401) { setMsg('Wrong admin token. Try again.'); return; }
-  if (!res.ok) { setMsg((d.detail || d.error || 'Error') + ''); return; }
-  document.getElementById('videoFile').value = '';
-  setMsg('Video post live ho gayi: ' + (d.permalink || ''), true);
-  if (loadedPages['posts']) loadPostsTab('all', false);
-  loadOverview(false);
+    const d = await new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', '/api/upload/video');
+      xhr.setRequestHeader('x-admin-token', token);
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable && st) {
+          const pct = Math.round(e.loaded / e.total * 100);
+          st.innerHTML = 'Video upload ho rahi hai — ' + pct + '%<div class="pp-progress"><i style="width:' + pct + '%"></i></div>';
+        }
+      };
+      xhr.onload = () => {
+        let dj = {}; try { dj = JSON.parse(xhr.responseText || '{}'); } catch (e) {}
+        if (xhr.status === 401) { logout(true); setMsg('Wrong admin token. Try again.'); reject(new Error('401')); return; }
+        if (xhr.status >= 400) { lastApiErrorObj = dj; showQuotaFromError(dj, st); setMsg(dj.detail || dj.error || 'Upload failed'); reject(new Error('upload failed')); return; }
+        resolve(dj);
+      };
+      xhr.onerror = () => { setMsg('Upload nahi hui — internet check karo aur dobara try karo.'); reject(new Error('network')); };
+      xhr.send(form);
+    });
+    document.getElementById('videoFile').value = '';
+    if (st) st.textContent = 'Video post live ho gayi.';
+    setMsg('Video post live ho gayi: ' + (d.permalink || ''), true);
+    if (loadedPages['posts']) loadPostsTab('all', false);
+    loadOverview(false);
+  } catch (e) { /* error already toasted */ }
+  finally { PP.setBusy(btn, false); }
 }
 async function publishReel() {
+  if (busyGuard('reel')) return;
+  try {
   const videoUrl = document.getElementById('reelUrl').value.trim();
   const description = document.getElementById('reelDesc').value.trim();
   if (!videoUrl) { setMsg('Paste a public video URL first.'); return; }
@@ -1066,6 +1476,7 @@ async function publishReel() {
   setMsg('Reel published. Video ID: ' + (d.videoId || '—') + ' (Reels cannot be read back via API.)', true);
   document.getElementById('reelUrl').value = ''; document.getElementById('reelDesc').value = '';
   if (loadedPages['activity']) loadAudit(false);
+  } finally { busyFree('reel'); }
 }
 
 /* ================= Posts ================= */
@@ -1148,20 +1559,14 @@ function postHtml(p) {
     (p.permalink_url ? ' &nbsp; <a href="' + esc(p.permalink_url) + '" target="_blank" rel="noopener">View</a>' : '') + '</div>' +
     '<div class="row" style="margin-top:8px">' +
     '<button class="btn ghost sm" onclick="toggleComments(\'' + p.id + '\')">Comments</button>' +
+    '<button class="btn ghost sm" onclick="toggleInsights(\'' + p.id + '\')">Insights</button>' +
     '<button class="btn ghost sm" onclick="editPost(\'' + p.id + '\')">Edit</button>' +
     '<button class="btn danger sm" onclick="deletePost(\'' + p.id + '\')">Delete</button></div>' +
-    '<div id="comments-' + p.id + '"></div></div>';
+    '<div id="comments-' + p.id + '"></div><div id="insights-' + p.id + '"></div></div>';
 }
 async function approveDraft(id, action) {
-  let scheduleAt = null;
-  if (action === 'schedule') {
-    const raw = prompt('Schedule time (YYYY-MM-DD HH:MM, 10 min to 29 days ahead):');
-    if (!raw) return;
-    const t = new Date(raw.replace(' ', 'T'));
-    if (isNaN(t.getTime())) { setMsg('That date did not work. Try YYYY-MM-DD HH:MM.'); return; }
-    scheduleAt = t.toISOString();
-  }
-  const d = await api('/api/drafts/' + id + '/approve', { method: 'POST', body: JSON.stringify({ action, scheduleAt }) });
+  if (action === 'schedule') { openScheduleModal(id); return; }
+  const d = await api('/api/drafts/' + id + '/approve', { method: 'POST', body: JSON.stringify({ action, scheduleAt: null }) });
   if (!d) return;
   setMsg(d.note === 'already_decided' ? 'Already decided — nothing published twice.' : 'Done.', true);
   loadPostsTab('drafts', true); loadOverview(false);
@@ -1173,30 +1578,11 @@ async function rejectDraft(id) {
   if (!d) return;
   loadPostsTab('drafts', true);
 }
-async function editPost(id) {
-  const title = prompt('New TITLE (leave empty to write plain text instead):');
-  if (title === null) return;
-  let body;
-  if (title.trim()) {
-    const desc = prompt('New description:');
-    if (desc === null) return;
-    body = { title: title.trim(), description: (desc || '').trim() };
-  } else {
-    const cur = prompt('New post text:');
-    if (cur === null || !cur.trim()) return;
-    body = { message: cur.trim() };
-  }
-  const d = await api('/api/posts/' + encodeURIComponent(id) + '/edit', { method: 'POST', body: JSON.stringify(body) });
-  if (!d) return;
-  setMsg('Post edited.', true);
-  loadPostsTab(currentPostsTab, true);
-  if (loadedPages['activity']) loadAudit(false);
-}
+async function editPost(id) { openEditModal(id); }
 async function deletePost(id) {
   if (!confirm('Delete this post from Facebook? This cannot be undone.')) return;
-  const res = await fetch('/api/posts/' + encodeURIComponent(id), { method: 'DELETE', headers: { 'x-admin-token': token } });
-  const d = await res.json().catch(() => ({}));
-  if (!res.ok) { setMsg((d.detail || d.error || 'Delete failed') + (d.fallback ? ' — ' + d.fallback : '')); return; }
+  const d = await api('/api/posts/' + encodeURIComponent(id), { method: 'DELETE' });
+  if (!d) return;
   setMsg('Post deleted.', true);
   loadPostsTab(currentPostsTab, true); loadOverview(false);
 }
@@ -1212,7 +1598,7 @@ async function toggleComments(postId) {
   el.innerHTML = d.comments.map(c => commentHtml(c, postId, 'post')).join('');
 }
 function commentHtml(c, postId, src) {
-  return '<div class="comment" style="background:#f8fafc;border:1px solid var(--border);border-radius:9px;padding:9px 11px;margin:8px 0;font-size:13.5px"><b>' + esc((c.from && c.from.name) || 'Someone') + ':</b> ' + esc(c.message || '') +
+  return '<div class="comment" style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);padding:9px 11px;margin:8px 0;font-size:13.5px"><b>' + esc((c.from && c.from.name) || 'Someone') + ':</b> ' + esc(c.message || '') +
     (c.is_hidden ? ' <span class="badge amber">hidden</span>' : '') +
     (c.created_time ? ' <span class="muted">' + esc(fmtDate(c.created_time)) + '</span>' : '') +
     '<div class="row" style="margin-top:6px">' +
@@ -1231,6 +1617,8 @@ function openReplyBox(commentId, src) {
   if (ta) ta.focus();
 }
 async function sendReply(commentId, src) {
+  if (busyGuard('reply-' + commentId)) return;
+  try {
   const ta = document.getElementById('replytext-' + commentId);
   const text = ta ? ta.value.trim() : '';
   if (!text) { setMsg('Write the reply first.'); return; }
@@ -1238,6 +1626,7 @@ async function sendReply(commentId, src) {
   if (!d) return;
   setMsg('Reply posted.', true);
   refreshCommentsAfterAction(src);
+  } finally { busyFree('reply-' + commentId); }
 }
 function refreshCommentsAfterAction(src) {
   if (src === 'scan') { scanComments(true); return; }
@@ -1254,9 +1643,8 @@ async function hideComment(commentId, hidden, postId, src) {
 }
 async function deleteComment(commentId, postId, src) {
   if (!confirm('Delete this comment?')) return;
-  const res = await fetch('/api/comments/' + encodeURIComponent(commentId), { method: 'DELETE', headers: { 'x-admin-token': token } });
-  const d = await res.json().catch(() => ({}));
-  if (!res.ok) { setMsg(d.detail || d.error || 'Delete failed'); return; }
+  const d = await api('/api/comments/' + encodeURIComponent(commentId), { method: 'DELETE' });
+  if (!d) return;
   setMsg('Comment deleted.', true);
   refreshCommentsAfterAction(src || 'scan');
 }
@@ -1272,8 +1660,9 @@ async function loadScheduledPage(force) {
   loadAutoQueue();
 }
 async function loadAutoQueue() {
+  const a = document.getElementById('autoQueue');
   const d = await api('/api/auto/queue');
-  if (!d) return;
+  if (!d) { if (a) PP.errorState(a, { title: 'Queue could not load', detail: lastApiError || 'Auto queue failed to load.', retry: 'loadAutoQueue()' }); return; }
   const q = d.queue || [];
   const html = q.length ? q.map(it =>
     '<div class="item"><span class="badge ' + (it.status === 'posted' ? 'green' : it.status === 'failed' ? 'red' : 'amber') + '">' + esc(it.status) + '</span> ' +
@@ -1284,17 +1673,22 @@ async function loadAutoQueue() {
     (it.status === 'queued' ? '<div class="row"><button class="btn ghost sm" onclick="removeAutoItem(\'' + it.id + '\')">Remove</button></div>' : '') +
     '</div>'
   ).join('') : '<div class="empty">Queue is empty. Tap "Generate topics &amp; queue 3 posts".</div>';
-  const a = document.getElementById('autoQueue'); if (a) a.innerHTML = html;
+  if (a) a.innerHTML = html;
   const b = document.getElementById('agentAutoQueue'); if (b) b.innerHTML = html;
 }
 async function genAutoQueue() {
+  if (busyGuard('genAuto')) return;
+  try {
   setMsg('Writing titles + descriptions from Topics…', true);
   const d = await api('/api/auto/generate', { method: 'POST', body: JSON.stringify({ count: 3 }) });
   if (!d) return;
-  setMsg(d.items.length + ' posts queued.', true);
+  setMsg((d.items ? d.items.length : 0) + ' posts queued.', true);
   loadAutoQueue(); loadHealth();
+  } finally { busyFree('genAuto'); }
 }
 async function runAuto() {
+  if (busyGuard('runAuto')) return;
+  try {
   const d = await api('/api/auto/run', { method: 'POST' });
   if (!d) return;
   setMsg('Auto-posted. See the link in the queue.', true);
@@ -1302,11 +1696,12 @@ async function runAuto() {
   if (loadedPages['posts']) loadPostsTab('all', false);
   if (loadedPages['activity']) loadAudit(false);
   loadOverview(false);
+  } finally { busyFree('runAuto'); }
 }
 async function removeAutoItem(id) {
   if (!confirm('Remove this item from the auto queue?')) return;
-  const res = await fetch('/api/auto/queue/' + encodeURIComponent(id), { method: 'DELETE', headers: { 'x-admin-token': token } });
-  if (!res.ok) { setMsg('Could not remove it.'); return; }
+  const d = await api('/api/auto/queue/' + encodeURIComponent(id), { method: 'DELETE' });
+  if (!d) return;
   loadAutoQueue();
 }
 
@@ -1323,13 +1718,16 @@ function renderCommentTabs() {
 }
 function setCommentFilter(f) { commentFilter = f; renderCommentTabs(); if (lastScan) renderScan(lastScan); }
 async function scanComments(dryRun) {
+  if (busyGuard('scan')) return;
   const el = document.getElementById('commentScan');
-  el.innerHTML = '<p class="muted">Scanning comments…</p>';
-  const d = await api('/api/comments/scan', { method: 'POST', body: JSON.stringify({ dryRun: !!dryRun }) });
-  if (!d) { el.innerHTML = '<p class="muted">Scan failed — upar error dekho.</p>'; return; }
-  lastScan = d;
-  renderScan(d);
-  if (loadedPages['activity']) loadAudit(false);
+  PP.working(el, dryRun ? 'Unanswered comments dhoond raha hun…' : 'Comments scan kar raha hun aur jawab de raha hun…');
+  try {
+    const d = await api('/api/comments/scan', { method: 'POST', body: JSON.stringify({ dryRun: !!dryRun }) });
+    if (!d) { PP.errorState(el, { title: 'Scan failed', detail: lastApiError || 'Could not scan comments.', retry: 'scanComments(' + (!!dryRun) + ')' }); return; }
+    lastScan = d;
+    renderScan(d);
+    if (loadedPages['activity']) loadAudit(false);
+  } finally { busyFree('scan'); }
 }
 function renderScan(d) {
   const el = document.getElementById('commentScan');
@@ -1429,15 +1827,16 @@ async function searchTopics() {
   if (!q) { setMsg('Type a topic to search first.'); return; }
   const el = document.getElementById('topicSearch'); el.innerHTML = '<p class="muted">Searching your Page…</p>';
   const d = await api('/api/topics/search?q=' + encodeURIComponent(q));
-  if (!d) { el.innerHTML = ''; return; }
+  if (!d) { PP.errorState(el, { title: 'Search failed', detail: lastApiError || 'Could not search your Page.', retry: 'searchTopics()' }); return; }
+  const matches = d.matches || [], commentMatches = d.commentMatches || [], angles = d.angles || [];
   let html = '<p class="muted">' + esc(d.note || '') + '</p>';
-  html += '<b>On your Page (' + d.matches.length + '):</b>' + (d.matches.length ? d.matches.map(m =>
+  html += '<b>On your Page (' + matches.length + '):</b>' + (matches.length ? matches.map(m =>
     '<div class="item"><div class="msg">' + esc(m.message) + '</div><div class="eng">' + m.engagement + ' engagement' + (m.permalink_url ? ' &nbsp; <a href="' + esc(m.permalink_url) + '" target="_blank" rel="noopener">View</a>' : '') + '</div></div>'
   ).join('') : '<p class="muted">Nothing on your Page about this yet.</p>');
-  if ((d.commentMatches || []).length) html += '<b>In comments (' + d.commentMatches.length + '):</b>' + d.commentMatches.map(m =>
+  if (commentMatches.length) html += '<b>In comments (' + commentMatches.length + '):</b>' + commentMatches.map(m =>
     '<div class="item">' + esc(m.message) + ' <span class="badge gray">' + esc(m.source) + '</span></div>'
   ).join('');
-  if (d.angles.length) html += '<b>Fresh angles (Gemini):</b>' + d.angles.map(a =>
+  if (angles.length) html += '<b>Fresh angles (Gemini):</b>' + angles.map(a =>
     '<div class="item">' + esc(a) + ' <button class="btn ghost sm" onclick="sendToComposer(this.getAttribute(\'data-topic\'))" data-topic="' + esc(a) + '">Use in composer</button></div>'
   ).join('');
   el.innerHTML = html;
@@ -1445,8 +1844,10 @@ async function searchTopics() {
 
 /* ================= Analytics ================= */
 async function loadAnalytics(force) {
+  const topEl = document.getElementById('anTop');
+  PP.skeleton(topEl, 'list');
   const d = await api('/api/insights');
-  if (!d) return;
+  if (!d) { PP.errorState(topEl, { title: 'Analytics could not load', detail: lastApiError || 'Insights failed to load.', retry: 'loadAnalytics(true)' }); PP.errorState(document.getElementById('anInsights'), { title: 'Insights unavailable', detail: lastApiError || '', retry: 'loadAnalytics(true)' }); return; }
   const t = d.totals || {};
   document.getElementById('anMetrics').innerHTML =
     metricCard('Posts', t.posts || 0, 'Latest 10') +
@@ -1478,8 +1879,9 @@ async function loadAnalytics(force) {
   loadVideos();
 }
 async function loadVideos() {
+  const el = document.getElementById('videos');
   const d = await api('/api/videos');
-  if (!d) return;
+  if (!d) { PP.errorState(el, { title: 'Videos could not load', detail: lastApiError || 'Video stats failed to load.', retry: 'loadVideos()' }); return; }
   document.getElementById('videos').innerHTML =
     '<p class="muted">' + esc(d.note || '') + '</p>' +
     (d.videos.length ? d.videos.map(v =>
@@ -1523,8 +1925,9 @@ function renderAuditList() {
   el.innerHTML = list.length ? list.map(auditHtml).join('') : '<div class="empty">Nothing in this filter yet.</div>';
 }
 async function loadAudit(force) {
+  const el = document.getElementById('audit');
   const d = await api('/api/audit');
-  if (!d) return;
+  if (!d) { PP.errorState(el, { title: 'Activity could not load', detail: lastApiError || 'Audit log failed to load.', retry: 'loadAudit(true)' }); return; }
   auditCache = d.audit || [];
   renderAuditTabs();
   renderAuditList();
@@ -1532,7 +1935,7 @@ async function loadAudit(force) {
 
 /* ================= Settings page ================= */
 async function loadSettingsPage() {
-  loadHealth();
+  await loadHealth();
   checkPage();
   loadWebhookStatus();
   renderSettingsAI();
@@ -1583,6 +1986,183 @@ function renderSettingsSys() {
     '<dt>Activity log</dt><dd>' + (c.auditEntries != null ? c.auditEntries : '—') + ' entries</dd>' +
     '<dt>Server time</dt><dd>' + esc(h.time ? fmtTime(h.time) : '—') + '</dd></dl>' +
     '<p class="muted">Drafts, the audit log and the auto queue live in the server\'s memory — they reset when the server redeploys. Published posts always live on Facebook itself.</p>';
+}
+
+
+/* ================= Global Search (header) ================= */
+let searchAbort = null, searchTimer = null, searchQuery = '', searchType = '', searchOffset = 0, searchTotal = 0;
+const SEARCH_TYPES = ['', 'Post', 'Draft', 'Scheduled', 'Queue', 'Comment', 'Activity', 'Idea'];
+function renderSearchTypeTabs(){
+  document.getElementById('searchTypeTabs').innerHTML = SEARCH_TYPES.map(t =>
+    '<button class="' + (searchType === t ? 'active' : '') + '" onclick="setSearchType(\'' + t + '\')">' + (t || 'All') + '</button>').join('');
+}
+function setSearchType(t){ searchType = t; searchOffset = 0; renderSearchTypeTabs(); doGlobalSearch(true); }
+function openSearchOverlay(){
+  document.getElementById('searchOverlay').classList.add('open');
+  renderSearchTypeTabs();
+  const ov = document.getElementById('globalSearchOverlay');
+  if (ov) { ov.value = document.getElementById('globalSearch').value || ''; setTimeout(() => ov.focus(), 50); }
+}
+function closeSearchOverlay(){ document.getElementById('searchOverlay').classList.remove('open'); }
+function onGlobalSearchInput(q, fromOverlay){
+  const other = document.getElementById(fromOverlay ? 'globalSearch' : 'globalSearchOverlay');
+  if (other && other.value !== q) other.value = q;
+  if (!document.getElementById('searchOverlay').classList.contains('open')) openSearchOverlay();
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => { searchQuery = q.trim(); searchOffset = 0; doGlobalSearch(true); }, 300);
+}
+async function doGlobalSearch(reset){
+  const box = document.getElementById('searchResults');
+  const moreRow = document.getElementById('searchMoreRow');
+  if (searchQuery.length < 2) { box.innerHTML = '<p class="muted">Type at least 2 characters to search.</p>'; moreRow.style.display = 'none'; return; }
+  if (searchAbort) searchAbort.abort();
+  searchAbort = new AbortController();
+  if (reset) PP.skeleton(box, 'list');
+  try {
+    let url = '/api/search?q=' + encodeURIComponent(searchQuery) + '&limit=20&offset=' + searchOffset + (searchType ? '&type=' + encodeURIComponent(searchType) : '');
+    let res = await fetch(url, { headers: { 'x-admin-token': token }, signal: searchAbort.signal });
+    let d = null;
+    if (res.status === 404) {
+      // Backend not deployed yet — fall back to Page posts/comments search.
+      const fb = await fetch('/api/topics/search?q=' + encodeURIComponent(searchQuery), { headers: { 'x-admin-token': token }, signal: searchAbort.signal });
+      const fd = await fb.json().catch(() => ({}));
+      const matches = fd.matches || [], cm = fd.commentMatches || [];
+      const results = matches.map(m => ({ type: 'Post', title: (m.message || '').slice(0, 80), excerpt: m.message || '', date: m.created_time, status: '', postId: m.id, actions: ['View'] }))
+        .concat(cm.map(m => ({ type: 'Comment', title: (m.message || '').slice(0, 80), excerpt: m.message || '', date: '', status: m.source || '', actions: [] })));
+      box.innerHTML = '<p class="muted">Full search is coming — showing Page posts &amp; comments for now.</p>' +
+        (results.length ? results.map(searchResultHtml).join('') : '<div class="empty">Nothing found for "' + esc(searchQuery) + '".</div>');
+      moreRow.style.display = 'none';
+      return;
+    }
+    d = await res.json().catch(() => ({}));
+    if (!res.ok || !d.ok) { PP.errorState(box, { title: 'Search failed', detail: (d && (d.detail || d.error)) || 'Could not search.', retry: 'doGlobalSearch(true)' }); return; }
+    const results = d.results || [];
+    searchTotal = d.total || results.length;
+    const html = results.map(searchResultHtml).join('');
+    box.innerHTML = (reset ? '' : box.innerHTML) + (results.length ? html : (reset ? '<div class="empty">Nothing found for "' + esc(searchQuery) + '".</div>' : ''));
+    const shown = box.querySelectorAll('.search-result').length;
+    moreRow.style.display = (d.nextOffset != null && shown < searchTotal) ? 'flex' : 'none';
+    searchOffset = d.nextOffset != null ? d.nextOffset : searchOffset + results.length;
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+    PP.errorState(box, { title: 'Search failed', detail: 'Network error — try again.', retry: 'doGlobalSearch(true)' });
+  }
+}
+function loadMoreSearch(){ doGlobalSearch(false); }
+function searchResultHtml(r){
+  const acts = [];
+  if ((r.actions || []).includes('View') && r.postId) acts.push('<button class="btn ghost sm" onclick="viewSearchPost(\'' + esc(r.postId) + '\')">View</button>');
+  if ((r.actions || []).includes('Edit') && r.id) acts.push('<button class="btn ghost sm" onclick="editPost(\'' + esc(r.id) + '\')">Edit</button>');
+  if ((r.actions || []).includes('Reply') && r.id) acts.push('<button class="btn sm" onclick="nav(\'comments\')">Reply</button>');
+  if ((r.actions || []).includes('Use in composer') && r.title) acts.push('<button class="btn ghost sm" onclick="sendToComposer(\'' + esc(r.title).replace(/\'/g, "\\'") + '\')">Use in composer</button>');
+  if (r.type === 'Draft' && r.id) acts.push('<button class="btn ghost sm" onclick="nav(\'posts\');loadPostsTab(\'drafts\',true)">Open drafts</button>');
+  return '<div class="item search-result"><span class="badge">' + esc(r.type || '') + '</span> <b>' + esc(r.title || '(no title)') + '</b>' +
+    (r.date ? ' <span class="muted">' + esc(fmtDate(r.date)) + '</span>' : '') + (r.status ? ' <span class="badge gray">' + esc(r.status) + '</span>' : '') +
+    (r.excerpt ? '<div class="msg">' + esc(r.excerpt.slice(0, 200)) + '</div>' : '') +
+    (acts.length ? '<div class="row" style="margin-top:6px">' + acts.join('') + '</div>' : '') + '</div>';
+}
+function viewSearchPost(postId){ closeSearchOverlay(); nav('posts'); loadPostsTab('all', true); }
+
+/* ================= Per-post insights ================= */
+async function toggleInsights(postId){
+  const el = document.getElementById('insights-' + postId);
+  if (!el) return;
+  if (el.dataset.open === '1') { el.innerHTML = ''; el.dataset.open = '0'; return; }
+  el.dataset.open = '1';
+  PP.working(el, 'Insights parh raha hun…');
+  const d = await api('/api/posts/' + encodeURIComponent(postId) + '/insights');
+  if (!d) { el.innerHTML = ''; el.dataset.open = '0'; return; }
+  const ins = d.insights || d.data || [];
+  if (!ins.length && !d.views && !d.reactions) {
+    el.innerHTML = '<div class="empty">Meta ne is post ke liye koi insights nahi diye — kuch invent nahi kiya gaya.</div>';
+    return;
+  }
+  el.innerHTML = '<div class="eng" style="margin-top:8px">Views <b>' + (d.views != null ? d.views : '—') + '</b> &nbsp; Reactions <b>' + (d.reactions != null ? d.reactions : '—') + '</b> &nbsp; Clicks <b>' + (d.clicks != null ? d.clicks : '—') + '</b></div>' +
+    (ins.length ? ins.map(m => '<div class="muted">' + esc(m.name || '') + ': ' + esc(JSON.stringify((m.values || [])[0] ? (m.values[0].value ?? '—') : '—')) + '</div>').join('') : '');
+}
+
+/* ================= Content Calendar ================= */
+async function loadCalendar(force){
+  const box = document.getElementById('calendarBody');
+  PP.skeleton(box, 'list');
+  const [sched, queue, drafts] = await Promise.all([
+    api('/api/posts/scheduled'), api('/api/auto/queue'), api('/api/drafts')
+  ]);
+  if (!sched && !queue && !drafts) { PP.errorState(box, { title: 'Calendar could not load', detail: lastApiError || 'Could not load scheduled posts, queue or drafts.', retry: 'loadCalendar(true)' }); return; }
+  const items = [];
+  (sched && sched.posts || []).forEach(p => items.push({ when: p.scheduled_publish_time ? new Date(p.scheduled_publish_time * 1000) : new Date(p.scheduled_publish_time), kind: 'Scheduled', text: p.message || '(no text)', status: 'scheduled' }));
+  (queue && queue.queue || []).forEach(q => { if (q.scheduledTime || q.createdAt) items.push({ when: new Date(q.scheduledTime || q.createdAt), kind: 'Auto queue', text: (q.title || q.topic || '') + (q.description ? ' — ' + q.description : ''), status: q.status || 'queued' }); });
+  (drafts && drafts.drafts || []).forEach(dr => { if (dr.scheduledTime) items.push({ when: new Date(dr.scheduledTime), kind: 'Draft', text: (dr.title || '') + (dr.description ? ' — ' + dr.description : ''), status: dr.status || 'pending' }); });
+  items.sort((a, b) => a.when - b.when);
+  if (!items.length) { box.innerHTML = '<div class="empty">Calendar khaali hai — koi scheduled post, queue item ya dated draft nahi hai.</div>'; return; }
+  let html = '', lastDay = '';
+  items.forEach(it => {
+    const day = it.when.toLocaleDateString('en-PK', { timeZone: 'Asia/Karachi', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    if (day !== lastDay) { html += '<h2 style="margin-top:14px">' + esc(day) + '</h2>'; lastDay = day; }
+    html += '<div class="item"><span class="badge">' + esc(it.kind) + '</span> <span class="badge gray">' + esc(it.status) + '</span> <span class="muted">' + esc(fmtTime(it.when)) + '</span><div class="msg">' + esc(it.text.slice(0, 220)) + '</div></div>';
+  });
+  box.innerHTML = html;
+}
+
+/* ================= Notifications ================= */
+async function loadNotifications(force){
+  const box = document.getElementById('notifBody');
+  if (box) PP.skeleton(box, 'list');
+  let res = null, d = null;
+  try { res = await fetch('/api/notifications', { headers: { 'x-admin-token': token } }); d = await res.json().catch(() => ({})); } catch (e) { res = null; }
+  const bell = document.getElementById('notifCount');
+  if (!res || res.status === 404 || !d || !d.ok) {
+    if (bell) bell.style.display = 'none';
+    if (box) box.innerHTML = '<div class="empty"><b>Notifications are not available yet.</b><br>The server does not have a notifications endpoint yet — nothing here is fake. Check Activity History for the latest actions.</div>';
+    return;
+  }
+  const list = d.notifications || [];
+  const unread = d.unreadCount != null ? d.unreadCount : list.filter(n => !n.read).length;
+  if (bell) { bell.textContent = unread; bell.style.display = unread ? 'flex' : 'none'; }
+  if (!box) return;
+  if (!list.length) { box.innerHTML = '<div class="empty">No notifications — everything is quiet.</div>'; return; }
+  const sev = { error: 'red', warning: 'amber', info: 'gray', success: 'green' };
+  box.innerHTML = list.map(n =>
+    '<div class="item" style="' + (n.read ? 'opacity:.65' : '') + '"><span class="badge ' + (sev[n.severity] || 'gray') + '">' + esc(n.severity || 'info') + '</span> <b>' + esc(n.title || n.kind || '') + '</b>' +
+    ' <span class="muted">' + esc(fmtTime(n.at)) + '</span>' +
+    (n.detail ? '<div class="muted">' + esc(n.detail) + '</div>' : '') +
+    (!n.read ? ' <button class="btn ghost sm" onclick="markRead(\'' + esc(n.id) + '\')">Mark read</button>' : '') + '</div>'
+  ).join('');
+}
+async function markRead(id){
+  await api('/api/notifications/read', { method: 'POST', body: JSON.stringify({ ids: [id] }) });
+  loadNotifications(true);
+}
+async function markAllRead(){
+  await api('/api/notifications/read', { method: 'POST', body: JSON.stringify({ all: true }) });
+  loadNotifications(true);
+}
+
+/* ================= Automation control center ================= */
+async function loadAutomationCenter(){
+  const el = document.getElementById('autoCenter');
+  const hist = document.getElementById('autoHistory');
+  if (!el) return;
+  PP.working(el, 'Automation status parh raha hun…');
+  const [ov, audit] = await Promise.all([
+    (async () => { try { const r = await fetch('/api/overview', { headers: { 'x-admin-token': token } }); if (r.ok) { const j = await r.json(); return j.ok ? j.overview : null; } } catch (e) {} return null; })(),
+    api('/api/audit')
+  ]);
+  const auto = ov && ov.automation ? ov.automation : null;
+  const lastRun = auto && auto.lastRunAt ? fmtTime(auto.lastRunAt) : null;
+  const lastAudit = audit && audit.audit ? [...audit.audit].filter(a => /auto|queue|publish|schedule/.test(a.action)).sort((a, b) => new Date(b.at) - new Date(a.at))[0] : null;
+  el.innerHTML = '<dl class="kv">' +
+    '<dt>Automation</dt><dd>' + (agentOn ? '<span class="ok">ON</span>' : '<span class="err">OFF</span>') + ' · Mode: ' + (curMode === 'auto' ? 'FULL-AUTO' : 'approval-first') + (curPaused ? ' · <span class="warn">PAUSED</span>' : '') + '</dd>' +
+    '<dt>Queue length</dt><dd>' + (auto && auto.queueLength != null ? auto.queueLength : '—') + '</dd>' +
+    '<dt>Next task</dt><dd>' + esc(auto && auto.nextItem ? (auto.nextItem.title || auto.nextItem.topic || auto.nextItem.kind || '') : '—') + '</dd>' +
+    '<dt>Last execution</dt><dd>' + esc(lastRun || (lastAudit ? fmtTime(lastAudit.at) + ' — ' + (lastAudit.action || '') + ' (' + (lastAudit.result || '') + ')' : '—')) + '</dd>' +
+    '<dt>Last result</dt><dd>' + esc(auto && auto.lastRunResult ? auto.lastRunResult : (lastAudit ? (lastAudit.detail || lastAudit.result || '—') : '—')) + '</dd></dl>' +
+    '<div class="row" style="margin-top:10px"><button class="btn sm ' + (agentOn ? 'danger' : 'success') + '" onclick="setAgentEnabled(' + (!agentOn) + ')">' + (agentOn ? 'Turn automation OFF' : 'Turn automation ON') + '</button></div>';
+  const pb = document.getElementById('acPauseBtn'); if (pb) pb.textContent = curPaused ? 'Resume' : 'Pause';
+  if (hist) {
+    const events = audit && audit.audit ? [...audit.audit].filter(a => /auto|queue|publish|schedule/.test(a.action)).sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 10) : [];
+    hist.innerHTML = events.length ? events.map(auditHtml).join('') : '<p class="muted">No automation executions yet in this log.</p>';
+  }
 }
 
 /* ================= Video Studio ================= */

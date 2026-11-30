@@ -204,6 +204,49 @@ function setPendingChatAction(a) { pendingChatAction = a; }
 function getPendingChatAction() { return pendingChatAction; }
 function clearPendingChatAction() { pendingChatAction = null; }
 
+// --- PagePilot state (added 30 Nov 2026) ---
+// lastAutoRun: result of the most recent runNextAutoItem() call, success
+// OR failure — never invented, only set from a real run.
+// lastQuotaHit: set ONLY from a real 429 (Graph or Gemini), never
+// fabricated — the dashboard's quota banner reads this.
+// notificationsRead: ids the owner marked read (in-memory).
+// jobRegistry: running chat jobs, for best-effort cancel
+// (POST /api/chat/:id/cancel sets the flag; execution checks it between
+// steps. Serverless caveat: the flag lives in this instance only —
+// closing the SSE connection is the primary cancel).
+let lastAutoRun = { at: null, result: null, error: null };
+function setLastAutoRun(result, error) {
+  lastAutoRun = { at: new Date().toISOString(), result: result || null, error: error || null };
+}
+function getLastAutoRun() { return { ...lastAutoRun }; }
+
+let lastQuotaHit = { provider: null, at: null, retryAfterSeconds: null };
+function setLastQuotaHit(provider, retryAfterSeconds) {
+  lastQuotaHit = { provider: provider || null, at: new Date().toISOString(), retryAfterSeconds: retryAfterSeconds ?? null };
+}
+function getLastQuotaHit() { return { ...lastQuotaHit }; }
+
+const notificationsRead = new Set();
+function markNotificationsRead(ids) {
+  for (const id of ids || []) notificationsRead.add(String(id));
+}
+function isNotificationRead(id) { return notificationsRead.has(String(id)); }
+
+const jobRegistry = new Map(); // jobId -> {cancelled:boolean, at}
+function registerJob(id) {
+  const job = { cancelled: false, at: new Date().toISOString() };
+  jobRegistry.set(id, job);
+  return job;
+}
+function getJob(id) { return jobRegistry.get(id) || null; }
+function cancelJob(id) {
+  const job = jobRegistry.get(id);
+  if (!job) return false;
+  job.cancelled = true;
+  return true;
+}
+function removeJob(id) { return jobRegistry.delete(id); }
+
 module.exports = {
   settings,
   addDraft,
@@ -228,4 +271,14 @@ module.exports = {
   setPendingChatAction,
   getPendingChatAction,
   clearPendingChatAction,
+  setLastAutoRun,
+  getLastAutoRun,
+  setLastQuotaHit,
+  getLastQuotaHit,
+  markNotificationsRead,
+  isNotificationRead,
+  registerJob,
+  getJob,
+  cancelJob,
+  removeJob,
 };

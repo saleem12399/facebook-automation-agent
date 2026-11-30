@@ -14,8 +14,28 @@ const config = require("./config");
 
 const BASE = "https://graph.facebook.com";
 
+// Every Graph fetch aborts after 25s (contract: timeout -> category
+// "timeout", error "timeout"). No request may hang the dashboard.
+const GRAPH_TIMEOUT_MS = 25000;
+
 let lastRateUsage = null; // {appUsage, bucUsage, at}
 let lastCallAt = null;
+
+// Meta sends the wait time in the Retry-After response header on 429s
+// (seconds, or an HTTP date). Read it — never guess a backoff.
+function parseRetryAfterSeconds(res) {
+  const raw = res.headers.get("retry-after");
+  if (raw === null || raw === undefined || raw === "") return null;
+  const secs = parseInt(String(raw).trim(), 10);
+  if (!Number.isNaN(secs)) return Math.max(0, secs);
+  const dateMs = Date.parse(String(raw).trim());
+  if (!Number.isNaN(dateMs)) return Math.max(0, Math.ceil((dateMs - Date.now()) / 1000));
+  return null;
+}
+
+function isRateLimitCode(code) {
+  return code === 32 || code === 80001 || code === 4 || code === 17;
+}
 
 function recordRateHeaders(res) {
   const appUsage = res.headers.get("x-app-usage") || null;
@@ -41,28 +61,33 @@ async function call({ method = "GET", path, params = {}, body = null }) {
   for (const [k, v] of Object.entries(params)) {
     if (v !== undefined && v !== null && v !== "") url.searchParams.set(k, String(v));
   }
-  const opts = { method, headers: { "Content-Type": "application/json" } };
+  const opts = { method, headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(GRAPH_TIMEOUT_MS) };
   if (body) opts.body = JSON.stringify(body);
   let res;
   try {
     res = await fetch(url.toString(), opts);
   } catch (e) {
+    if (e && e.name === "AbortError") {
+      return { ok: false, timeout: true, error: { code: "timeout", message: "Graph API request timed out after 25s." } };
+    }
     return { ok: false, error: { code: "network_error", message: `Could not reach graph.facebook.com: ${e.message || "network error"}` } };
   }
   recordRateHeaders(res);
+  const retryAfterSeconds = parseRetryAfterSeconds(res);
   let data = {};
   try {
     data = await res.json();
   } catch (e) {
-    return { ok: false, status: res.status, error: { code: "bad_response", message: `Graph API returned HTTP ${res.status} with no JSON body.` } };
+    return { ok: false, status: res.status, retryAfterSeconds, error: { code: "bad_response", message: `Graph API returned HTTP ${res.status} with no JSON body.` } };
   }
   if (!res.ok || data.error) {
     const err = data.error || {};
-    const rateLimited = err.code === 32 || err.code === 80001 || err.code === 4 || err.code === 17;
+    const rateLimited = isRateLimitCode(err.code) || res.status === 429;
     return {
       ok: false,
       status: res.status,
       rateLimited,
+      retryAfterSeconds,
       error: {
         code: err.code !== undefined ? String(err.code) : `http_${res.status}`,
         type: err.type || "",
@@ -250,24 +275,29 @@ async function publishPhotoFile(buffer, mimeType, filename, caption) {
   form.append("source", new Blob([buffer], { type: mimeType || "image/jpeg" }), filename || "photo.jpg");
   let res;
   try {
-    res = await fetch(`${BASE}/${config.graphApiVersion}${pagePath("/{page-id}/photos")}`, { method: "POST", body: form });
+    res = await fetch(`${BASE}/${config.graphApiVersion}${pagePath("/{page-id}/photos")}`, { method: "POST", body: form, signal: AbortSignal.timeout(GRAPH_TIMEOUT_MS) });
   } catch (e) {
+    if (e && e.name === "AbortError") {
+      return { ok: false, timeout: true, error: { code: "timeout", message: "Graph API photo upload timed out after 25s." } };
+    }
     return { ok: false, error: { code: "network_error", message: `Could not reach graph.facebook.com: ${e.message || "network error"}` } };
   }
   recordRateHeaders(res);
+  const retryAfterSeconds = parseRetryAfterSeconds(res);
   let data = {};
   try {
     data = await res.json();
   } catch (e) {
-    return { ok: false, status: res.status, error: { code: "bad_response", message: `Graph API returned HTTP ${res.status} with no JSON body.` } };
+    return { ok: false, status: res.status, retryAfterSeconds, error: { code: "bad_response", message: `Graph API returned HTTP ${res.status} with no JSON body.` } };
   }
   if (!res.ok || data.error) {
     const err = data.error || {};
-    const rateLimited = err.code === 32 || err.code === 80001 || err.code === 4 || err.code === 17;
+    const rateLimited = isRateLimitCode(err.code) || res.status === 429;
     return {
       ok: false,
       status: res.status,
       rateLimited,
+      retryAfterSeconds,
       error: {
         code: err.code !== undefined ? String(err.code) : `http_${res.status}`,
         type: err.type || "",
@@ -297,24 +327,29 @@ async function publishVideoFile(buffer, mimeType, filename, title, description) 
   form.append("source", new Blob([buffer], { type: mimeType || "video/mp4" }), filename || "video.mp4");
   let res;
   try {
-    res = await fetch(`${BASE}/${config.graphApiVersion}${pagePath("/{page-id}/videos")}`, { method: "POST", body: form });
+    res = await fetch(`${BASE}/${config.graphApiVersion}${pagePath("/{page-id}/videos")}`, { method: "POST", body: form, signal: AbortSignal.timeout(GRAPH_TIMEOUT_MS) });
   } catch (e) {
+    if (e && e.name === "AbortError") {
+      return { ok: false, timeout: true, error: { code: "timeout", message: "Graph API video upload timed out after 25s." } };
+    }
     return { ok: false, error: { code: "network_error", message: `Could not reach graph.facebook.com: ${e.message || "network error"}` } };
   }
   recordRateHeaders(res);
+  const retryAfterSeconds = parseRetryAfterSeconds(res);
   let data = {};
   try {
     data = await res.json();
   } catch (e) {
-    return { ok: false, status: res.status, error: { code: "bad_response", message: `Graph API returned HTTP ${res.status} with no JSON body.` } };
+    return { ok: false, status: res.status, retryAfterSeconds, error: { code: "bad_response", message: `Graph API returned HTTP ${res.status} with no JSON body.` } };
   }
   if (!res.ok || data.error) {
     const err = data.error || {};
-    const rateLimited = err.code === 32 || err.code === 80001 || err.code === 4 || err.code === 17;
+    const rateLimited = isRateLimitCode(err.code) || res.status === 429;
     return {
       ok: false,
       status: res.status,
       rateLimited,
+      retryAfterSeconds,
       error: {
         code: err.code !== undefined ? String(err.code) : `http_${res.status}`,
         type: err.type || "",
@@ -381,10 +416,13 @@ async function publishReel(videoUrl, description) {
   }
   let bytes;
   try {
-    const vr = await fetch(videoUrl);
+    const vr = await fetch(videoUrl, { signal: AbortSignal.timeout(GRAPH_TIMEOUT_MS) });
     if (!vr.ok) return { ok: false, error: { code: "reel_fetch_failed", message: `Could not fetch the video file (HTTP ${vr.status}).` } };
     bytes = Buffer.from(await vr.arrayBuffer());
   } catch (e) {
+    if (e && e.name === "AbortError") {
+      return { ok: false, timeout: true, error: { code: "timeout", message: "Reel video fetch timed out after 25s." } };
+    }
     return { ok: false, error: { code: "reel_fetch_failed", message: `Could not fetch the video file: ${e.message || "network error"}` } };
   }
   let up;
@@ -398,8 +436,12 @@ async function publishReel(videoUrl, description) {
         file_size: String(bytes.length),
       },
       body: bytes,
+      signal: AbortSignal.timeout(GRAPH_TIMEOUT_MS),
     });
   } catch (e) {
+    if (e && e.name === "AbortError") {
+      return { ok: false, timeout: true, error: { code: "timeout", message: "Reel upload timed out after 25s." } };
+    }
     return { ok: false, error: { code: "reel_upload_failed", message: `Reel upload failed: ${e.message || "network error"}` } };
   }
   if (!up.ok) {

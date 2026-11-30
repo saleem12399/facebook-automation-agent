@@ -1,8 +1,11 @@
 // Express app: health + admin API + dashboard.
 // No secrets are ever logged or returned. /health only reports booleans.
-// Mode is approval-first, always — there is no full-auto switch in this MVP.
+// Mode is full-auto on the owner's own Page (Entertaiment Hub) since
+// 28 Nov 2026 — the kill switch (settings.autoPaused) stops auto-posting;
+// client Pages later stay approval-first by default.
 
 const express = require("express");
+const multer = require("multer");
 const path = require("path");
 const config = require("./config");
 const store = require("./store");
@@ -48,6 +51,44 @@ app.use("/api", adminRouter);
 app.use(express.static(path.join(__dirname, "..", "public")));
 app.get("/", (req, res) => {
   res.sendFile(path.join(__dirname, "..", "public", "index.html"));
+});
+
+// Error-handling middleware (PagePilot, 30 Nov 2026): without this, a
+// multer rejection (e.g. a non-video file sent to /api/upload/video)
+// became Express's default HTML 500. Every error now returns the same
+// normalised JSON envelope as the routes: {ok:false, error, category,
+// provider, detail, retryAfterSeconds, retryable, rateLimited}.
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  const envelope = (error, category, detail, status) =>
+    res.status(status).json({
+      ok: false,
+      error,
+      category,
+      provider: "system",
+      detail: detail || error,
+      retryAfterSeconds: null,
+      retryable: false,
+      rateLimited: false,
+    });
+  if (err && err.type === "entity.parse.failed") {
+    return envelope("bad_json", "validation", "Request body is not valid JSON.", 400);
+  }
+  if (err && err.code === "LIMIT_FILE_SIZE") {
+    return envelope("file_too_large", "validation", "File is too large for this upload (video max 50 MB).", 400);
+  }
+  if (err && err.code === "LIMIT_UNEXPECTED_FILE") {
+    return envelope("bad_upload", "validation", "Unexpected upload field — send the file as 'video'.", 400);
+  }
+  if (err && err.message === "not_a_video") {
+    return envelope("not_a_video", "validation", "Only video files can be uploaded here — choose a video, not a photo or document.", 400);
+  }
+  if (err && err instanceof multer.MulterError) {
+    return envelope("upload_error", "validation", err.message || "Upload failed.", 400);
+  }
+  // eslint-disable-next-line no-console
+  console.error("Unhandled error:", err && err.message ? err.message : err);
+  return envelope("server_error", "server", "Something went wrong on the server.", 500);
 });
 
 module.exports = app;

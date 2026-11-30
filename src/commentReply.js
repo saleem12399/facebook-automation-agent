@@ -33,7 +33,10 @@ async function listUnanswered() {
 async function replyToComment(commentId, commentText, postId) {
   if (store.hasCommentReply(commentId)) return { ok: false, reason: "already_replied" };
   const g = await generateCommentReply(commentText || "");
-  if (!g.ok) return { ok: false, reason: g.reason };
+  // Propagate the structured quota metadata (retryAfterSeconds / rateLimited)
+  // so callers can record a real retry time instead of null. (PagePilot,
+  // 30 Nov 2026 — the reason string alone drops the retryDelay.)
+  if (!g.ok) return { ok: false, reason: g.reason, retryAfterSeconds: g.retryAfterSeconds ?? null, rateLimited: g.rateLimited || false };
   const r = await graph.replyComment(commentId, g.text);
   if (!r.ok) return { ok: false, reason: `${r.error.code}: ${r.error.message}` };
   store.markCommentReplied(commentId, r.data.id || null, g.text);
@@ -41,9 +44,11 @@ async function replyToComment(commentId, commentText, postId) {
   return { ok: true, commentId, postId: postId || null, comment: commentText || "", reply: g.text, replyId: r.data.id || null };
 }
 
-// Scan + reply to every unanswered comment. `prelisted` lets the caller
+// Scan + reply to unanswered comments (capped). `prelisted` lets the caller
 // reuse a list it already fetched (the scan route does this so the dry-run
 // and auto paths read the same list); without it the list is fetched here.
+// Capped at 10 replies per scan, and STOPS EARLY on a Gemini 429 — never
+// keep burning quota after a quota hit. (PagePilot, 30 Nov 2026.)
 async function scanAndReply(prelisted) {
   let unanswered = prelisted;
   if (!unanswered) {
@@ -51,14 +56,21 @@ async function scanAndReply(prelisted) {
     if (!l.ok) return { ok: false, error: l.error };
     unanswered = l.unanswered;
   }
+  const capped = (unanswered || []).slice(0, 10);
   const replied = [];
   const skipped = [];
-  for (const cm of unanswered) {
+  let stoppedOnQuota = false;
+  for (const cm of capped) {
     const r = await replyToComment(cm.id, cm.message || "", cm.postId);
-    if (r.ok) replied.push(r);
-    else skipped.push({ commentId: cm.id, reason: r.reason });
+    if (r.ok) { replied.push(r); continue; }
+    skipped.push({ commentId: cm.id, reason: r.reason });
+    if (/gemini_http_429/.test(String(r.reason || ""))) {
+      stoppedOnQuota = true;
+      store.setLastQuotaHit("gemini", r.retryAfterSeconds ?? null);
+      break;
+    }
   }
-  return { ok: true, unanswered, replied, skipped };
+  return { ok: true, unanswered: capped, replied, skipped, stoppedOnQuota };
 }
 
 module.exports = { listUnanswered, replyToComment, scanAndReply };
