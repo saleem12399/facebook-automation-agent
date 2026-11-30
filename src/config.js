@@ -29,11 +29,12 @@ const config = {
   graphApiVersion: env("GRAPH_API_VERSION", "v26.0"),
 
   // Google Gemini API — same key as the WhatsApp agent (free tier).
-  // Default model: gemini-3.8-flash — Google's current stable Flash model
-  // (30 Nov 2026; 3.6-flash stopped answering — see phase log). Use the
-  // GEMINI_MODEL env value as-is when set.
+  // Default model: gemini-3.6-flash — the free-tier Flash model that works
+  // without a billing account. (30 Nov 2026: gemini-3.8-flash returns
+  // HTTP 503 for projects with no billing — Google does not serve it
+  // there — so 3.8 is NOT the default. See phase log.)
   geminiApiKey: env("GEMINI_API_KEY"),
-  geminiModel: env("GEMINI_MODEL", "gemini-3.8-flash"),
+  geminiModel: env("GEMINI_MODEL", "gemini-3.6-flash"),
 
   // Dashboard admin token — set in Vercel env only.
   adminToken: env("ADMIN_TOKEN"),

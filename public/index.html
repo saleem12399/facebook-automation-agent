@@ -2809,7 +2809,7 @@ function renderSettingsAI() {
   const g = healthCache && healthCache.configured ? healthCache.configured.gemini : null;
   el.innerHTML = '<dl class="kv">' +
     '<dt>Gemini captions</dt><dd>' + (g === null ? 'Checking…' : g ? '<span class="ok">Ready</span>' : '<span class="err">Not set</span> — set GEMINI_API_KEY in Vercel.') + '</dd>' +
-    '<dt>Model</dt><dd>gemini-3.8-flash <span class="muted">(server config; the Test button shows the model actually used)</span></dd>' +
+    '<dt>Model</dt><dd>gemini-3.6-flash <span class="muted">(server config; the Test button shows the model actually used)</span></dd>' +
     '<dt>Quota</dt><dd><span class="muted">Free tier, resets daily ~1pm PKT. Heavy test days can run out — the dashboard says so clearly instead of going silent.</span></dd></dl>';
 }
 async function testAI() {
