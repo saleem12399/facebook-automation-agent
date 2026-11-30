@@ -24,6 +24,72 @@ const CURRENT_MODEL = "gemini-3.8-flash";
 // "timeout"). No request may hang the dashboard.
 const GEMINI_TIMEOUT_MS = 25000;
 
+// RETRY ON TRANSIENT GEMINI FAILURES (30 Nov 2026).
+// Decisive diagnosis: the key is VALID and the model is right — Google
+// returns HTTP 503 "This model is currently experiencing high demand"
+// for gemini-3.8-flash when it is busy. 2.5/2.0-flash are RETIRED (404),
+// 3.6-flash is PAID-only, so no key/model change can fix it — the only
+// correct fix is to retry with backoff. A 503 is an immediate rejection
+// (not a 25s hang), so a full retry cycle costs ~17s of waiting plus
+// fast attempts — inside the 60s serverless budget (vercel.json
+// maxDuration) and fine for the chat's live staged status.
+// Retry ONLY 503 and 429 (transient). NEVER 400/401/403/404 — permanent.
+// The 404-model fallback stays INSIDE each attempt (it is not a retry).
+// After the delays are exhausted the caller gets the final failure
+// exactly as before (red message + real error in `detail`).
+const GEMINI_RETRY_DELAYS_MS = [2000, 5000, 10000]; // 3 retries = 4 attempts
+// Safety valve: never start another retry once 40s of this call have
+// elapsed, so a slow Google cannot push the function past its 60s cap.
+const GEMINI_RETRY_BUDGET_MS = 40000;
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isRetryableGeminiStatus(status) {
+  return status === 503 || status === 429;
+}
+
+// Read the RetryInfo wait (seconds) from a failed response body.
+// Only called on a response we are about to discard (a retry), never on
+// the final response the caller parses. Returns null when absent.
+async function readRetryDelaySeconds(res) {
+  try {
+    const body = await res.json();
+    return parseRetryDelaySeconds(body);
+  } catch (e) {
+    return null;
+  }
+}
+
+// Run one Gemini request with retries on transient 503/429.
+// `attempt` returns a fetch Response (it already includes the 404-model
+// fallback). Returns the final Response — success, a permanent failure,
+// or the last retryable failure after the delays are exhausted. The
+// caller parses the body exactly as it does today, so retryAfterSeconds
+// and the error detail come from the FINAL response only.
+async function fetchWithGeminiRetry(attempt) {
+  const startedAt = Date.now();
+  let res = null;
+  for (let i = 0; i <= GEMINI_RETRY_DELAYS_MS.length; i++) {
+    res = await attempt();
+    if (res.ok || !isRetryableGeminiStatus(res.status)) return res;
+    if (i === GEMINI_RETRY_DELAYS_MS.length) return res;
+    if (Date.now() - startedAt > GEMINI_RETRY_BUDGET_MS) return res;
+    // 429: honour Google's RetryInfo wait when it is short; otherwise
+    // use the backoff step. 503: plain backoff.
+    let waitMs = GEMINI_RETRY_DELAYS_MS[i];
+    if (res.status === 429) {
+      const serverSecs = await readRetryDelaySeconds(res);
+      if (serverSecs !== null && serverSecs > 0) {
+        waitMs = Math.min(serverSecs * 1000, waitMs);
+      }
+    }
+    await sleep(waitMs);
+  }
+  return res;
+}
+
 function resolveModel(name) {
   const clean = String(name || "").trim().replace(/^models\//, "");
   return clean || CURRENT_MODEL;
@@ -31,9 +97,10 @@ function resolveModel(name) {
 
 // Google returns the wait time in the 429 error body:
 // error.details[] has a RetryInfo entry with retryDelay like "30s".
-// Parse it ("30s" -> 30) — never guess a backoff. NO retry on 429:
-// the caller surfaces retryAfterSeconds and the dashboard offers a
-// manual Retry button instead.
+// Parse it ("30s" -> 30) — never guess a backoff. The retry helper
+// honours it (capped at the backoff step) when retrying a 429; when
+// retries are exhausted the caller still surfaces retryAfterSeconds
+// and the dashboard offers a manual Retry button.
 function parseRetryDelaySeconds(errBody) {
   const details = (errBody && errBody.error && errBody.error.details) || [];
   for (const d of details) {
@@ -96,11 +163,19 @@ async function generateCaption(brief) {
     return { ok: false, reason: "empty_brief" };
   }
   const model = resolveModel(config.geminiModel);
-  try {
-    let res = await callGenerateContent(model, { brief: String(brief).trim() });
-    if (!res.ok && res.status === 404 && model !== CURRENT_MODEL) {
-      res = await callGenerateContent(CURRENT_MODEL, { brief: String(brief).trim() });
+  const briefText = String(brief).trim();
+  // One attempt = the model call + the 404-model fallback (the fallback
+  // is part of the attempt, NOT a retry). fetchWithGeminiRetry re-runs
+  // the whole attempt on transient 503/429.
+  const attempt = async () => {
+    let r = await callGenerateContent(model, { brief: briefText });
+    if (!r.ok && r.status === 404 && model !== CURRENT_MODEL) {
+      r = await callGenerateContent(CURRENT_MODEL, { brief: briefText });
     }
+    return r;
+  };
+  try {
+    const res = await fetchWithGeminiRetry(attempt);
     if (!res.ok) {
       const parsed = await readGeminiError(res);
       return { ok: false, reason: geminiHttpReason(res.status, parsed.detail), retryAfterSeconds: parsed.retryAfterSeconds, rateLimited: res.status === 429 };
@@ -162,8 +237,11 @@ async function generateTitleDescription(brief) {
   }
   const model = resolveModel(config.geminiModel);
   const prompt = `Write a Facebook post TITLE and DESCRIPTION for this Page.\n\n${PAGE_VOICE}\n\nBrief: ${String(brief).trim()}\n\nReturn exactly two lines:\nTITLE: <one short hook line, under 12 words>\nDESCRIPTION: <2–4 short lines, with 2–4 hashtags at the end>`;
-  try {
-    let res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+  // One attempt = the model call + the 404-model fallback (part of the
+  // attempt, NOT a retry). Retried on transient 503/429 — see
+  // fetchWithGeminiRetry.
+  const attempt = async () => {
+    let r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": config.geminiApiKey },
       body: JSON.stringify({
@@ -173,9 +251,13 @@ async function generateTitleDescription(brief) {
       }),
       signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
     });
-    if (!res.ok && res.status === 404 && model !== CURRENT_MODEL) {
-      res = await callGenerateContent(CURRENT_MODEL, { brief: prompt });
+    if (!r.ok && r.status === 404 && model !== CURRENT_MODEL) {
+      r = await callGenerateContent(CURRENT_MODEL, { brief: prompt });
     }
+    return r;
+  };
+  try {
+    const res = await fetchWithGeminiRetry(attempt);
     if (!res.ok) {
       const parsed = await readGeminiError(res);
       return { ok: false, reason: geminiHttpReason(res.status, parsed.detail), retryAfterSeconds: parsed.retryAfterSeconds, rateLimited: res.status === 429 };
@@ -252,28 +334,32 @@ async function generateChatAction(message, nowIso, history) {
   ].join("\n");
   try {
     const model = resolveModel(config.geminiModel);
-    let res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": config.geminiApiKey },
-      body: JSON.stringify({
-        system_instruction: { parts: [{ text: system }] },
-        contents: [{ role: "user", parts: [{ text: String(message).slice(0, 1000) }] }],
-        generationConfig: { temperature: 0.3, maxOutputTokens: 2048 },
-      }),
-      signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
+    // Built once and reused by every attempt (a string body is safe to
+    // send repeatedly). One attempt = the model call + the 404-model
+    // fallback; retried on transient 503/429 — see fetchWithGeminiRetry.
+    const chatBody = JSON.stringify({
+      system_instruction: { parts: [{ text: system }] },
+      contents: [{ role: "user", parts: [{ text: String(message).slice(0, 1000) }] }],
+      generationConfig: { temperature: 0.3, maxOutputTokens: 2048 },
     });
-    if (!res.ok && res.status === 404 && model !== CURRENT_MODEL) {
-      res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${CURRENT_MODEL}:generateContent`, {
+    const attempt = async () => {
+      let r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": config.geminiApiKey },
-        body: JSON.stringify({
-          system_instruction: { parts: [{ text: system }] },
-          contents: [{ role: "user", parts: [{ text: String(message).slice(0, 1000) }] }],
-          generationConfig: { temperature: 0.3, maxOutputTokens: 2048 },
-        }),
+        body: chatBody,
         signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
       });
-    }
+      if (!r.ok && r.status === 404 && model !== CURRENT_MODEL) {
+        r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${CURRENT_MODEL}:generateContent`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": config.geminiApiKey },
+          body: chatBody,
+          signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
+        });
+      }
+      return r;
+    };
+    const res = await fetchWithGeminiRetry(attempt);
     if (!res.ok) {
       const parsed = await readGeminiError(res);
       return { ok: false, reason: geminiHttpReason(res.status, parsed.detail), retryAfterSeconds: parsed.retryAfterSeconds, rateLimited: res.status === 429 };
@@ -304,7 +390,10 @@ async function generateChatAction(message, nowIso, history) {
 // get deltas. If streaming is unavailable (no key, 429, 404, network) the
 // caller falls back to the full reply as a single `result` event.
 // Returns {ok:true, text} or {ok:false, reason, retryAfterSeconds,
-// rateLimited}. Keeps the 404-model fallback; NO retry on 429.
+// rateLimited}. Keeps the 404-model fallback; the INITIAL stream
+// response is retried on transient 503/429 with backoff (see
+// fetchWithGeminiRetry) — a mid-stream failure cannot be retried
+// (deltas already sent) and is flagged by the caller instead.
 async function generateChatAnswerStream(message, history, onDelta) {
   if (!config.geminiApiKey) {
     return { ok: false, reason: "gemini_not_configured" };
@@ -334,10 +423,16 @@ async function generateChatAnswerStream(message, history, onDelta) {
     });
   }
   try {
-    let res = await doStream(model);
-    if (!res.ok && res.status === 404 && model !== CURRENT_MODEL) {
-      res = await doStream(CURRENT_MODEL);
-    }
+    // Retry applies ONLY to the initial stream response — once the
+    // stream starts (res.ok) and deltas flow, a mid-stream failure
+    // cannot be retried (deltas already sent); the caller flags it.
+    const res = await fetchWithGeminiRetry(async () => {
+      let r = await doStream(model);
+      if (!r.ok && r.status === 404 && model !== CURRENT_MODEL) {
+        r = await doStream(CURRENT_MODEL);
+      }
+      return r;
+    });
     if (!res.ok) {
       const parsed = await readGeminiError(res);
       return { ok: false, reason: geminiHttpReason(res.status, parsed.detail), retryAfterSeconds: parsed.retryAfterSeconds, rateLimited: res.status === 429 };
