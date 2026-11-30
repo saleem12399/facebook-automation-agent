@@ -46,6 +46,7 @@ router.post("/", async (req, res) => {
         if (!store.settings.agentEnabled || store.settings.mode !== "auto" || store.settings.autoPaused) continue;
         const r = await replyToComment(commentId, message, postId);
         store.addAudit({ action: "webhook_comment", postId, detail: `Webhook comment ${commentId}: ${r.ok ? "replied" : `skipped (${r.reason})`}.`, result: r.ok ? "replied" : "skipped" });
+        if (r.ok) void require("./push").notifyEvent("webhook_replied", {}).catch(() => {});
       }
     }
   } catch (e) {

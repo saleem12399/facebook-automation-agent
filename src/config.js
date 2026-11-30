@@ -42,6 +42,17 @@ const config = {
   // /webhook callback URL (Webhooks product). Set in Vercel env only;
   // the SAME value is pasted into the Meta app dashboard.
   webhookVerifyToken: env("WEBHOOK_VERIFY_TOKEN"),
+
+  // Phone push notifications (Web Push / VAPID, 30 Nov 2026). The public
+  // key is served to the client; the private key NEVER leaves Vercel env.
+  vapidPublicKey: env("VAPID_PUBLIC_KEY"),
+  vapidPrivateKey: env("VAPID_PRIVATE_KEY"),
+  vapidSubject: env("VAPID_SUBJECT"),
+
+  // Upstash Redis (Vercel Marketplace) — persistent push-subscription
+  // store. Accepts the new UPSTASH_* names or the legacy KV_* names.
+  upstashUrl: env("UPSTASH_REDIS_REST_URL", env("KV_REST_API_URL")),
+  upstashToken: env("UPSTASH_REDIS_REST_TOKEN", env("KV_REST_API_TOKEN")),
 };
 
 config.isConfigured = {
@@ -51,6 +62,11 @@ config.isConfigured = {
   gemini: () => Boolean(config.geminiApiKey),
   admin: () => Boolean(config.adminToken),
   webhook: () => Boolean(config.webhookVerifyToken),
+  // Push: VAPID keys set + a persistent store reachable (booleans only —
+  // never a key value). The store check is a lazy require-safe call via
+  // pushStore so config.js stays dependency-free of @upstash/redis.
+  pushVapid: () => Boolean(config.vapidPublicKey && config.vapidPrivateKey && config.vapidSubject),
+  pushStore: () => Boolean(config.upstashUrl && config.upstashToken),
 };
 
 // Insight metric names live in config, not code — Meta retired old reach

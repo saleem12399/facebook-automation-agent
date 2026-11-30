@@ -725,6 +725,17 @@ document.addEventListener('DOMContentLoaded',function(){var s=document.getElemen
         <div id="setAuto"></div>
       </div>
       <div class="card">
+        <h2>Phone notifications</h2>
+        <p class="sub">Agent kaam khatam kare to phone par alert aayega — dashboard band ho tab bhi. (Post live, auto-post, comments ka jawab, ya koi error — sab ki khabar phone par.)</p>
+        <div class="setting-row"><div><div class="t">Phone alerts</div><div class="d" id="pushDesc">Checking…</div></div><label class="switch"><input type="checkbox" id="pushToggle" onchange="onPushToggle(this.checked)"><span class="sl"></span></label></div>
+        <p class="muted" id="pushStatus">Checking…</p>
+        <div class="row" style="margin-top:10px">
+          <button class="btn ghost sm" id="pushTestBtn" onclick="sendTestPush()">Test notification</button>
+          <button class="btn ghost sm" id="pushDisableBtn" onclick="disablePushNotifications()">Disable on this device</button>
+        </div>
+        <p class="muted" id="pushHelp"></p>
+      </div>
+      <div class="card">
         <h2>Posting preferences</h2>
         <div class="setting-row"><div><div class="t">Schedule window</div><div class="d">Posts can be scheduled 10 minutes to 29 days ahead (Meta's window).</div></div><span class="badge gray">10 min – 29 days</span></div>
         <div class="setting-row"><div><div class="t">Bulk delete protection</div><div class="d">Today's posts are never included in a bulk delete — they are the submission proof. The agent always lists posts and asks "Haan" first.</div></div><span class="badge green">Always on</span></div>
@@ -1039,6 +1050,7 @@ function saveToken() {
   loadHealth();
   loadSettingsUI();
   loadNotifications(false);
+  initPush();
   nav('overview');
 }
 
@@ -2789,6 +2801,7 @@ async function loadSettingsPage() {
   renderSettingsAI();
   renderSettingsSys();
   renderSettingsAuto();
+  renderPushSettings();
 }
 function renderSettingsAI() {
   const el = document.getElementById('setAI');
@@ -2986,6 +2999,179 @@ async function markRead(id){
 async function markAllRead(){
   await api('/api/notifications/read', { method: 'POST', body: JSON.stringify({ all: true }) });
   loadNotifications(true);
+}
+
+/* ================= Phone push notifications (Web Push, 30 Nov 2026) ================ */
+/* Web Push works in Android Chrome. It does NOT work inside the FB AutoPilot
+   APK (Android WebView has no Push API) — when PushManager is missing the
+   Settings card says so plainly instead of showing a broken Enable button.
+   Permission is only ever asked from a tap (the toggle), never on load,
+   and a denied permission is never nagged about. */
+let pushSub = null; // current PushSubscription on this device (if any)
+let pushReg = null; // service worker registration
+
+function urlBase64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - base64String.length % 4) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = window.atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; ++i) outputArray[i] = rawData.charCodeAt(i);
+  return outputArray;
+}
+
+function pushSupported() {
+  if (!('serviceWorker' in navigator)) return { ok: false, reason: 'no_sw' };
+  if (!('PushManager' in window)) return { ok: false, reason: 'no_push' };
+  if (!('Notification' in window)) return { ok: false, reason: 'no_notify' };
+  return { ok: true };
+}
+
+function pushEndpoint() {
+  if (pushSub && pushSub.endpoint) return pushSub.endpoint;
+  try { return localStorage.getItem('fb_push_endpoint') || ''; } catch (e) { return ''; }
+}
+
+async function initPush() {
+  const sup = pushSupported();
+  if (!sup.ok) { renderPushSettings(); return; }
+  try {
+    pushReg = await navigator.serviceWorker.register('/sw.js');
+    pushSub = await pushReg.pushManager.getSubscription();
+    if (pushSub && pushSub.endpoint) { try { localStorage.setItem('fb_push_endpoint', pushSub.endpoint); } catch (e) {} }
+  } catch (e) { /* SW register failed — renderPushSettings shows the state */ }
+  renderPushSettings();
+}
+
+async function renderPushSettings() {
+  const statusEl = document.getElementById('pushStatus');
+  const descEl = document.getElementById('pushDesc');
+  const toggle = document.getElementById('pushToggle');
+  const testBtn = document.getElementById('pushTestBtn');
+  const disableBtn = document.getElementById('pushDisableBtn');
+  const helpEl = document.getElementById('pushHelp');
+  if (!statusEl || !toggle) return; // settings page not in DOM yet
+  const setButtons = (test, disable) => {
+    if (testBtn) testBtn.style.display = test ? '' : 'none';
+    if (disableBtn) disableBtn.style.display = disable ? '' : 'none';
+  };
+  const sup = pushSupported();
+  if (!sup.ok) {
+    toggle.checked = false; toggle.disabled = true; setButtons(false, false);
+    if (descEl) descEl.textContent = 'Is app (APK) mein phone notifications nahi chalti — yeh Android WebView ki limit hai.';
+    statusEl.textContent = 'Chrome mein dashboard kholo (facebook-automation-agent-two.vercel.app) aur wahan se Enable karo — phir phone par alert aayega, APK band ho tab bhi.';
+    if (helpEl) helpEl.textContent = '';
+    return;
+  }
+  toggle.disabled = false;
+  if (Notification.permission === 'denied') {
+    toggle.checked = false; setButtons(false, false);
+    if (descEl) descEl.textContent = 'Notifications band hain.';
+    statusEl.textContent = 'Notifications band hain — Chrome → site settings (lock icon, address bar ke paas) → Notifications → Allow karo, phir wapas aakar Enable dabao.';
+    try { localStorage.setItem('fb_push_denied_at', new Date().toISOString()); } catch (e) {}
+    if (helpEl) helpEl.textContent = '';
+    return;
+  }
+  // Server state (how many devices subscribed). 503 = store not set up yet.
+  let st = null;
+  try { st = await api('/api/push/status'); } catch (e) { st = null; }
+  if (!st) {
+    toggle.checked = false; setButtons(false, false);
+    if (descEl) descEl.textContent = 'Push server se rabta nahi ho raha.';
+    statusEl.textContent = 'Push abhi set nahi hai — Upstash Redis install karna hai (ek dafa, ~5 min, free, no card). Server ki Settings mein yeh step likha hai.';
+    if (helpEl) helpEl.textContent = '';
+    return;
+  }
+  if (!st.storeConfigured) {
+    toggle.checked = false; setButtons(false, false);
+    if (descEl) descEl.textContent = 'Push store abhi set nahi hai.';
+    statusEl.textContent = 'Upstash Redis install karna hai (ek dafa, ~5 min, free, no card) — Vercel Dashboard → facebook-automation-agent → Storage / Marketplace → Upstash Redis → Create, phir redeploy. Uske baad yahan Enable karo.';
+    if (helpEl) helpEl.textContent = '';
+    return;
+  }
+  if (!st.configured) {
+    toggle.checked = false; setButtons(false, false);
+    if (descEl) descEl.textContent = 'Push abhi set nahi hai.';
+    statusEl.textContent = 'Push abhi set nahi hai — server par VAPID keys lagao.';
+    if (helpEl) helpEl.textContent = '';
+    return;
+  }
+  const subscribed = !!(pushSub && pushSub.endpoint);
+  toggle.checked = subscribed;
+  setButtons(subscribed, subscribed);
+  if (subscribed) {
+    if (descEl) descEl.textContent = 'On hai — is device par alert aayega.';
+    statusEl.textContent = 'On hai — ' + st.enabled + ' device(s) subscribed. "Test notification" dabao to abhi ek test alert aayega.';
+    if (helpEl) helpEl.textContent = 'Agar Chrome mein doosri profile use karo ya site data clear karo to subscription khatam ho jati hai — phir yahan se dobara Enable karo.';
+  } else {
+    if (descEl) descEl.textContent = 'Enable karo to phone par alert aayega.';
+    statusEl.textContent = 'Abhi band hai — toggle on karo, phir Chrome "Allow" poochhega. Allow karte hi is device par alerts on ho jayenge.';
+    if (helpEl) helpEl.textContent = '';
+  }
+}
+
+async function onPushToggle(checked) {
+  if (checked) { await enablePushNotifications(); }
+  else {
+    const ep = pushEndpoint();
+    if (ep) { await api('/api/push/enabled', { method: 'POST', body: JSON.stringify({ endpoint: ep, enabled: false }) }); }
+    setMsg('Phone alerts band kar diye — subscription save hai, dobara on karte hi phir chalu ho jayenge.', true);
+  }
+  renderPushSettings();
+}
+
+async function enablePushNotifications() {
+  const sup = pushSupported();
+  if (!sup.ok) { setMsg('Is browser/app mein push notifications nahi chalti — Chrome mein dashboard kholo.'); renderPushSettings(); return; }
+  if (!pushReg) {
+    try { pushReg = await navigator.serviceWorker.register('/sw.js'); } catch (e) { setMsg('Service worker register nahi hua — Chrome mein dobara try karo.'); return; }
+  }
+  let perm = Notification.permission;
+  if (perm === 'default') {
+    try { perm = await Notification.requestPermission(); } catch (e) { perm = Notification.permission; }
+  }
+  if (perm !== 'granted') {
+    setMsg('Notifications Allow nahi hui — Chrome → site settings → Notifications → Allow karo.');
+    renderPushSettings();
+    return;
+  }
+  let keyRes = null;
+  try { keyRes = await fetch('/api/push/vapid-key'); } catch (e) { keyRes = null; }
+  if (!keyRes || !keyRes.ok) { setMsg('Push abhi set nahi hai — server par VAPID keys lagao.'); renderPushSettings(); return; }
+  const keyData = await keyRes.json().catch(() => ({}));
+  if (!keyData.vapidPublicKey) { setMsg('Push abhi set nahi hai — server par VAPID keys lagao.'); renderPushSettings(); return; }
+  try {
+    pushSub = await pushReg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(keyData.vapidPublicKey) });
+  } catch (e) {
+    setMsg('Subscribe nahi ho saka — dobara try karo.');
+    renderPushSettings();
+    return;
+  }
+  const d = await api('/api/push/subscribe', { method: 'POST', body: JSON.stringify({ subscription: pushSub.toJSON(), userAgent: navigator.userAgent }) });
+  if (!d) { renderPushSettings(); return; }
+  try { localStorage.setItem('fb_push_endpoint', pushSub.endpoint); } catch (e) {}
+  setMsg('Phone alerts on ho gaye — ab agent kaam khatam kare to phone par alert aayega.', true);
+  renderPushSettings();
+}
+
+async function disablePushNotifications() {
+  const ep = pushEndpoint();
+  try { if (pushSub) await pushSub.unsubscribe(); } catch (e) { /* already gone */ }
+  pushSub = null;
+  try { localStorage.removeItem('fb_push_endpoint'); } catch (e) {}
+  if (ep) await api('/api/push/unsubscribe', { method: 'POST', body: JSON.stringify({ endpoint: ep }) });
+  setMsg('Is device par phone alerts band kar diye.', true);
+  renderPushSettings();
+}
+
+async function sendTestPush() {
+  const btn = document.getElementById('pushTestBtn');
+  if (btn) btn.textContent = 'Sending…';
+  const d = await api('/api/push/test', { method: 'POST', body: JSON.stringify({ endpoint: pushEndpoint() || undefined }) });
+  if (btn) btn.textContent = 'Test notification';
+  if (!d) { renderPushSettings(); return; }
+  if (d.sent > 0) setMsg('Test notification bhej di — phone par alert aana chahiye.', true);
+  else setMsg('Koi device subscribed nahi hai — pehle toggle on karke Allow karo.' + (d.note ? ' (' + d.note + ')' : ''));
+  renderPushSettings();
 }
 
 /* ================= Automation control center ================= */

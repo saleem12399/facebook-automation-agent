@@ -37,8 +37,22 @@ app.get("/health", (req, res) => {
       admin: config.isConfigured.admin(),
       webhook: config.isConfigured.webhook(),
     },
+    push: {
+      vapid: config.isConfigured.pushVapid(),
+      store: config.isConfigured.pushStore(),
+    },
     counts: store.counts(),
   });
+});
+
+// Public VAPID key — the public key is public by design, and the client
+// needs it before/around login to subscribe. Mounted BEFORE the admin
+// router so the admin token never gates it. NEVER returns the private key.
+app.get("/api/push/vapid-key", (req, res) => {
+  if (!config.vapidPublicKey) {
+    return res.status(503).json({ ok: false, error: "push_not_configured", category: "platform", provider: "system", detail: "Push abhi set nahi hai — server par VAPID keys lagao.", retryAfterSeconds: null, retryable: false, rateLimited: false });
+  }
+  res.json({ ok: true, vapidPublicKey: config.vapidPublicKey });
 });
 
 // Meta webhook (public — Meta calls it without the admin token).

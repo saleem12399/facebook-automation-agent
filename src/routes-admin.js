@@ -39,6 +39,8 @@ const graph = require("./graph");
 const { generateCaption, generateTopics, generateTitleDescription, generateCommentReply, generateChatAction, generateChatAnswerStream } = require("./gemini");
 const { getWebTrends } = require("./trends");
 const { listUnanswered, replyToComment } = require("./commentReply");
+const push = require("./push");
+const pushStore = require("./pushStore");
 
 // Compose the published text of a text/photo post from its title and
 // description. Facebook text/photo posts have no separate title field, so
@@ -87,6 +89,9 @@ function normalizeGraph(r) {
   const rateLimited = !!(r && (r.rateLimited || r.status === 429));
   if (rateLimited || ["32", "80001", "4", "17"].includes(code)) {
     store.setLastQuotaHit("facebook", retryAfterSeconds);
+    // Phone push (fire-and-forget, 30-min dedupe in push.js): the owner
+    // needs to know the Facebook limit hit, even with the dashboard closed.
+    void push.notifyQuota("facebook", retryAfterSeconds).catch(() => {});
     return { error: "quota_exceeded", category: "quota", provider: "facebook", detail: `Facebook rate limit hit${retryAfterSeconds ? ` — retry after ${retryAfterSeconds}s` : " — retry later"}. (${detail})`, retryAfterSeconds, retryable: true, rateLimited: true };
   }
   if ((r && r.timeout) || code === "timeout") {
@@ -121,6 +126,8 @@ function normalizeGemini(r) {
   }
   if (/gemini_http_429/.test(reason)) {
     store.setLastQuotaHit("gemini", retryAfterSeconds);
+    // Phone push (fire-and-forget, 30-min dedupe in push.js).
+    void push.notifyQuota("gemini", retryAfterSeconds).catch(() => {});
     return { error: "quota_exceeded", category: "quota", provider: "gemini", detail: `Gemini quota hit${retryAfterSeconds ? ` — retry after ${retryAfterSeconds}s` : " — retry later"}. (${reason})`, retryAfterSeconds, retryable: true, rateLimited: true };
   }
   if (reason === "gemini_not_configured") {
@@ -376,12 +383,14 @@ router.post("/upload/photo", async (req, res) => {
   const r = await graph.publishPhotoFile(buffer, mimeType, filename, message);
   if (!r.ok) {
     store.addAudit({ action: "upload_failed", detail: r.error.message, result: `failed (${r.error.code})` });
+    void push.notifyEvent("publish_failed", { detail: r.error.message }).catch(() => {});
     return failGraph(res, r);
   }
   const postId = r.data.id || null;
   const permalink = postId ? `https://www.facebook.com/${postId}` : "";
   store.recordAgentPost({ postId, draftId: null, permalinkUrl: permalink });
   store.addAudit({ action: "photo_uploaded", postId, detail: `Photo uploaded from phone (${filename}) and published.`, result: "published" });
+  void push.notifyEvent("photo_uploaded", { title }).catch(() => {});
   res.json({ ok: true, postId, permalink });
 });
 
@@ -409,12 +418,14 @@ router.post("/upload/video", videoUpload.single("video"), async (req, res) => {
   const r = await graph.publishVideoFile(req.file.buffer, req.file.mimetype || "video/mp4", filename, title, description);
   if (!r.ok) {
     store.addAudit({ action: "upload_failed", detail: r.error.message, result: `failed (${r.error.code})` });
+    void push.notifyEvent("publish_failed", { detail: r.error.message }).catch(() => {});
     return failGraph(res, r);
   }
   const videoId = r.data.id || null;
   const permalink = videoId ? `https://www.facebook.com/${videoId}` : "";
   store.recordAgentPost({ postId: videoId, draftId: null, permalinkUrl: permalink });
   store.addAudit({ action: "video_uploaded", postId: videoId, detail: `Video uploaded from phone (${filename}) and published.`, result: "published" });
+  void push.notifyEvent("video_uploaded", { title }).catch(() => {});
   res.json({ ok: true, postId: videoId, permalink });
 });
 
@@ -457,6 +468,7 @@ router.post("/drafts/:id/approve", async (req, res) => {
     }
     store.setDraftStatus(draft.id, "failed", { error: `${r.error.code}: ${r.error.message}` });
     store.addAudit({ action: action === "schedule" ? "schedule_failed" : "publish_failed", draftId: draft.id, detail: r.error.message, result: `failed (${r.error.code})` });
+    void push.notifyEvent("publish_failed", { detail: r.error.message }).catch(() => {});
     return failGraph(res, r, 503, { draft: store.getDraft(draft.id) });
   }
   const postId = r.data.id || null;
@@ -464,10 +476,12 @@ router.post("/drafts/:id/approve", async (req, res) => {
   if (action === "schedule") {
     store.setDraftStatus(draft.id, "scheduled", { postId, permalinkUrl: permalink });
     store.addAudit({ action: "scheduled", draftId: draft.id, postId, detail: `Scheduled for ${scheduleAt}`, result: "scheduled" });
+    void push.notifyEvent("scheduled", { title: draft.title, when: scheduleAt }).catch(() => {});
   } else {
     store.setDraftStatus(draft.id, "published", { postId, permalinkUrl: permalink });
     store.recordAgentPost({ postId, draftId: draft.id, permalinkUrl: permalink });
     store.addAudit({ action: "published", draftId: draft.id, postId, detail: draft.type === "photo" ? "Photo post published" : "Text post published", result: "published" });
+    void push.notifyEvent("published", { title: draft.title }).catch(() => {});
   }
   res.json({ ok: true, draft: store.getDraft(draft.id) });
 });
@@ -926,6 +940,103 @@ router.post("/notifications/read", (req, res) => {
   return sendErr(res, 400, { error: "empty_ids", category: "validation", provider: "system", detail: "Send {ids:[...]} or {all:true}." });
 });
 
+// --- Phone push notifications (Web Push / VAPID, 30 Nov 2026) ---
+// Subscriptions live in the persistent Upstash store (src/pushStore.js) —
+// never in-memory, never in the repo. All endpoints here are admin-gated
+// (the router's requireAdmin); the PUBLIC VAPID-key endpoint lives in
+// src/app.js. Counts only are ever returned — never subscription contents.
+
+router.post("/push/subscribe", async (req, res) => {
+  const body = req.body || {};
+  const sub = body.subscription || body;
+  if (!sub || !sub.endpoint || !sub.keys || !sub.keys.p256dh || !sub.keys.auth) {
+    return sendErr(res, 400, { error: "bad_subscription", category: "validation", provider: "system", detail: "Subscription mein endpoint aur keys (p256dh, auth) honi chahiye." });
+  }
+  if (!pushStore.isConfigured()) {
+    return sendErr(res, 503, { error: "push_store_not_configured", category: "platform", provider: "system", detail: "Push store abhi set nahi hai — Upstash Redis install karo (Vercel Marketplace, free), phir redeploy karo." });
+  }
+  const r = await pushStore.saveSubscription({ endpoint: sub.endpoint, keys: sub.keys, userAgent: String(body.userAgent || req.headers["user-agent"] || ""), enabled: true });
+  if (!r.ok) return sendErr(res, 400, { error: r.reason || "bad_subscription", category: "validation", provider: "system", detail: "Subscription save nahi ho saki." });
+  res.json({ ok: true, subscribed: true });
+});
+
+router.post("/push/unsubscribe", async (req, res) => {
+  const body = req.body || {};
+  const endpoint = String(body.endpoint || (body.subscription && body.subscription.endpoint) || "");
+  if (!endpoint) return sendErr(res, 400, { error: "empty_endpoint", category: "validation", provider: "system", detail: "Endpoint bhejo." });
+  await pushStore.removeSubscription(endpoint);
+  res.json({ ok: true, unsubscribed: true });
+});
+
+router.post("/push/enabled", async (req, res) => {
+  const body = req.body || {};
+  const endpoint = String(body.endpoint || "");
+  if (!endpoint || typeof body.enabled !== "boolean") {
+    return sendErr(res, 400, { error: "bad_request", category: "validation", provider: "system", detail: "Endpoint aur enabled (true/false) bhejo." });
+  }
+  const r = await pushStore.setSubscriptionEnabled(endpoint, body.enabled);
+  if (!r.ok) return sendErr(res, 404, { error: r.reason || "not_found", category: "validation", provider: "system", detail: "Is device ki subscription nahi mili — pehle Enable karo." });
+  res.json({ ok: true, enabled: body.enabled });
+});
+
+router.get("/push/status", async (req, res) => {
+  const subs = await pushStore.listSubscriptions();
+  const enabled = subs.filter((s) => s.enabled !== false).length;
+  res.json({
+    ok: true,
+    configured: push.vapidConfigured(),
+    storeConfigured: pushStore.isConfigured(),
+    subscriptions: subs.length,
+    enabled,
+  });
+});
+
+router.post("/push/test", async (req, res) => {
+  const body = req.body || {};
+  const endpoint = body.endpoint ? String(body.endpoint) : null;
+  const r = await push.sendPushToAll({
+    title: "AutoPilot AI — test",
+    body: "Test notification — agar yeh nazar aa rahi hai to push kaam kar raha hai.",
+    url: "/",
+    tag: "test",
+  }, endpoint);
+  res.json({ ok: true, sent: r.sent, failed: r.failed, ...(r.skipped ? { note: r.skipped === "vapid_not_configured" ? "VAPID keys set nahi hain — pehle Vercel env mein lagao." : r.skipped === "store_error" ? "Push store se subscriptions nahi mil sake." : "Koi subscription nahi mili — pehle Chrome mein dashboard khol kar Enable karo." } : {}) });
+});
+
+// Scheduled-post poller (§3.7): Meta publishes scheduled posts itself and
+// sends no callback, so this endpoint diffs Meta's scheduled list +
+// in-memory scheduled drafts against live posts and pushes once per newly
+// published post (dedupe via push:seen:<postId>). Drive it with a free
+// cron-job.org pinger every 15 min (x-admin-token header or ?token=).
+// A Vercel Hobby cron (once/day) is only a backup — up to 24 h delay.
+router.post("/push/check-scheduled", async (req, res) => {
+  const liveR = await graph.listPosts(25);
+  if (!liveR.ok) return failGraph(res, liveR);
+  const liveIds = new Set((liveR.posts || []).map((p) => p.id));
+  const newlyPublished = [];
+  // (a) Meta scheduled posts that are now live.
+  const schedR = await graph.listScheduledPosts(25);
+  if (schedR.ok) {
+    for (const p of schedR.posts || []) {
+      if (p.id && liveIds.has(p.id) && !(await pushStore.hasSeen(p.id))) {
+        await pushStore.setSeen(p.id);
+        newlyPublished.push({ postId: p.id, title: (p.message || "").split("\n")[0].slice(0, 80) });
+      }
+    }
+  }
+  // (b) In-memory scheduled drafts whose postId is now live.
+  for (const d of store.listDrafts(200)) {
+    if (d.status === "scheduled" && d.postId && liveIds.has(d.postId) && !(await pushStore.hasSeen(d.postId))) {
+      await pushStore.setSeen(d.postId);
+      newlyPublished.push({ postId: d.postId, title: (d.title || (d.message || "").split("\n")[0] || "").slice(0, 80) });
+    }
+  }
+  for (const item of newlyPublished) {
+    void push.notifyEvent("scheduled_live", { title: item.title }).catch(() => {});
+  }
+  res.json({ ok: true, newlyPublished, note: newlyPublished.length ? `${newlyPublished.length} scheduled post(s) just went live — push sent.` : "No newly published scheduled posts." });
+});
+
 // --- Full-auto engine (owner Page) ---
 
 router.get("/auto/queue", (req, res) => {
@@ -1031,6 +1142,7 @@ async function runNextAutoItemInner() {
   if (item.kind !== "video" && !caption.trim()) {
     store.setAutoItemStatus(item.id, "failed", { error: "empty_caption: Gemini did not return a title/description for this topic — nothing was published." });
     store.addAudit({ action: "auto_post_failed", detail: "Empty caption — Gemini returned nothing for this topic.", result: "failed (empty_caption)" });
+    void push.notifyEvent("auto_failed", { detail: "Gemini ne title/description nahi diya — kuch publish nahi hua." }).catch(() => {});
     return { ok: false, error: "empty_caption", detail: "Gemini did not return a title/description for this topic, so nothing was published. Try again or queue a post with its own text.", item: store.getAutoItem(item.id) };
   }
   let r;
@@ -1047,6 +1159,7 @@ async function runNextAutoItemInner() {
     }
     store.setAutoItemStatus(item.id, "failed", { error: `${r.error.code}: ${r.error.message}` });
     store.addAudit({ action: "auto_post_failed", detail: r.error.message, result: `failed (${r.error.code})` });
+    void push.notifyEvent("auto_failed", { detail: r.error.message }).catch(() => {});
     return { ok: false, error: r.error.code, detail: r.error.message, rateLimited: r.rateLimited || false, retryAfterSeconds: r.retryAfterSeconds ?? null, item: store.getAutoItem(item.id) };
   }
   const postId = r.data.id || null;
@@ -1054,6 +1167,7 @@ async function runNextAutoItemInner() {
   store.setAutoItemStatus(item.id, "posted", { postId, permalinkUrl: permalink });
   store.recordAgentPost({ postId, draftId: null, permalinkUrl: permalink });
   store.addAudit({ action: "auto_posted", postId, detail: `Auto-posted (${item.kind}): ${caption.slice(0, 80)}`, result: "posted" });
+  void push.notifyEvent("auto_posted", { title: title || item.topic }).catch(() => {});
   return { ok: true, item: store.getAutoItem(item.id) };
 }
 
@@ -1096,9 +1210,11 @@ router.post("/posts/:id/edit", async (req, res) => {
   const r = await graph.editPost(postId, message);
   if (!r.ok) {
     store.addAudit({ action: "edit_failed", postId, detail: r.error.message, result: `failed (${r.error.code})` });
+    void push.notifyEvent("edit_failed", { detail: r.error.message }).catch(() => {});
     return failGraph(res, r, 503, { note: store.isAgentPost(postId) ? "" : "This post was not created by the agent — Meta only allows editing app-created posts." });
   }
   store.addAudit({ action: "edited", postId, detail: title ? `Post updated with new title: "${title.slice(0, 60)}".` : "Post text updated.", result: "edited" });
+  void push.notifyEvent("edited", { title }).catch(() => {});
   res.json({ ok: true, postId, success: r.data.success !== undefined ? r.data.success : true });
 });
 
@@ -1109,9 +1225,11 @@ router.delete("/posts/:id", async (req, res) => {
   const r = await graph.deletePost(postId);
   if (!r.ok) {
     store.addAudit({ action: "delete_failed", postId, detail: r.error.message, result: `failed (${r.error.code}) — fallback: delete manually in Business Suite` });
+    void push.notifyEvent("delete_failed", { detail: r.error.message }).catch(() => {});
     return failGraph(res, r, 503, { fallback: "Delete this post manually in Business Suite." });
   }
   store.addAudit({ action: "deleted", postId, detail: "Post deleted via API.", result: "deleted" });
+  void push.notifyEvent("deleted", { count: 1 }).catch(() => {});
   res.json({ ok: true, postId, success: r.data.success !== undefined ? r.data.success : true });
 });
 
@@ -1128,6 +1246,7 @@ router.post("/comments/:id/reply", async (req, res) => {
   if (!r.ok) return failGraph(res, r);
   store.markCommentReplied(req.params.id, r.data.id || null, message);
   store.addAudit({ action: "comment_replied", postId: null, detail: `Replied to comment ${req.params.id}.`, result: "replied" });
+  void push.notifyEvent("comment_replied", {}).catch(() => {});
   res.json({ ok: true, commentId: r.data.id || null });
 });
 
@@ -1202,6 +1321,10 @@ router.post("/comments/scan", async (req, res) => {
   }
   const s = await scanAndReplyCapped(unanswered);
   if (!s.ok) return failGraph(res, s);
+  // Phone push: the scan ran (not a dry run — dry runs return earlier).
+  // Quota stop gets its own deduped quota push via the central hook path.
+  if (s.stoppedOnQuota) void push.notifyQuota("gemini", null).catch(() => {});
+  void push.notifyEvent("comments_scanned", { count: s.replied.length }).catch(() => {});
   res.json({ ok: true, mode: "auto", autoReply: true, scanned: s.unanswered.length, replied: s.replied, skipped: s.skipped, stoppedOnQuota: s.stoppedOnQuota, note: s.stoppedOnQuota ? "Gemini quota hit — stopped early so no more quota is burned; the remaining comments stay unanswered for a later scan." : s.replied.length ? `${s.replied.length} comment(s) auto-replied (each is in the audit log with the comment it answered).` : "No unanswered comments found." });
 });
 
@@ -1292,9 +1415,11 @@ router.post("/reels", async (req, res) => {
   const r = await graph.publishReel(videoUrl, description);
   if (!r.ok) {
     store.addAudit({ action: "reel_failed", detail: r.error.message, result: `failed (${r.error.code})` });
+    void push.notifyEvent("publish_failed", { detail: r.error.message }).catch(() => {});
     return failGraph(res, r);
   }
   store.addAudit({ action: "reel_published", postId: r.data.video_id || null, detail: "Reel published (video_id returned; Reels cannot be read back via API).", result: "published" });
+  void push.notifyEvent("reel_published", { title: description }).catch(() => {});
   res.json({ ok: true, videoId: r.data.video_id || null });
 });
 
@@ -1421,6 +1546,7 @@ async function publishChatPost(topic, scheduleAt) {
     }
     store.setDraftStatus(draft.id, "failed", { error: `${r.error.code}: ${r.error.message}` });
     store.addAudit({ action: scheduleAt ? "schedule_failed" : "publish_failed", draftId: draft.id, detail: r.error.message, result: `failed (${r.error.code})` });
+    void push.notifyEvent("publish_failed", { detail: r.error.message }).catch(() => {});
     return { ok: false, detail: r.error.message };
   }
   const postId = r.data.id || null;
@@ -1428,10 +1554,12 @@ async function publishChatPost(topic, scheduleAt) {
   if (scheduleAt) {
     store.setDraftStatus(draft.id, "scheduled", { postId, permalinkUrl: permalink });
     store.addAudit({ action: "scheduled", draftId: draft.id, postId, detail: `Scheduled for ${scheduleAt} (via chat)`, result: "scheduled" });
+    void push.notifyEvent("scheduled", { title, when: scheduleAt }).catch(() => {});
   } else {
     store.setDraftStatus(draft.id, "published", { postId, permalinkUrl: permalink });
     store.recordAgentPost({ postId, draftId: draft.id, permalinkUrl: permalink });
     store.addAudit({ action: "published", draftId: draft.id, postId, detail: "Text post published (via chat)", result: "published" });
+    void push.notifyEvent("published", { title }).catch(() => {});
   }
   return { ok: true, postId, permalink, title };
 }
@@ -1540,6 +1668,7 @@ async function executeChatAction(action, params, job) {
       const r = await graph.editPost(post.id, message);
       if (!r.ok) return { reply: `Edit nahi hui: ${r.error.message}` };
       store.addAudit({ action: "edited", postId: post.id, detail: "Post updated (via chat).", result: "edited" });
+      void push.notifyEvent("edited", { title: p.title || "" }).catch(() => {});
       return { reply: `Post update ho gayi: "${(p.title || "").slice(0, 80)}"`, result: { postId: post.id } };
     }
     case "delete_old": {
@@ -1586,6 +1715,7 @@ async function executeChatAction(action, params, job) {
       }
       const okPart = done.length ? `${done.length} post delete ho gayi:\n${done.join("\n")}` : "Koi post delete nahi hui.";
       const failPart = failed.length ? `\n${failed.length} nahi hui (Meta ne mana kar diya):\n${failed.join("\n")}\nJo purani posts app ne nahi banayi, unko Business Suite se manually delete karna hoga.` : "";
+      if (done.length) void push.notifyEvent("deleted", { count: done.length }).catch(() => {});
       return { reply: `${okPart}${failPart}`, result: { deleted: done.length, failed: failed.length } };
     }
     default:
@@ -1683,6 +1813,7 @@ router.post("/chat/stream", async (req, res) => {
           return finish();
         }
         store.addAudit({ action: "deleted", postId: pending.params.postId, detail: "Post deleted (via chat).", result: "deleted" });
+        void push.notifyEvent("deleted", { count: 1 }).catch(() => {});
         send("result", { reply: "Post delete ho gayi.", action: "delete_post", result: { postId: pending.params.postId } });
         return finish();
       }
@@ -1811,6 +1942,7 @@ router.post("/chat", async (req, res) => {
       const r = await graph.deletePost(pending.params.postId);
       if (!r.ok) return res.json({ ok: true, reply: `Delete nahi hui: ${r.error.message} — Business Suite se manually delete kar do.`, action: "delete_post" });
       store.addAudit({ action: "deleted", postId: pending.params.postId, detail: "Post deleted (via chat).", result: "deleted" });
+      void push.notifyEvent("deleted", { count: 1 }).catch(() => {});
       return res.json({ ok: true, reply: "Post delete ho gayi.", action: "delete_post", result: { postId: pending.params.postId } });
     }
     const done = await executeChatAction(pending.action, pending.params);
@@ -1839,6 +1971,7 @@ router.post("/chat", async (req, res) => {
       const r = await graph.deletePost(post.id);
       if (!r.ok) return res.json({ ok: true, reply: `Delete nahi hui: ${r.error.message} — Business Suite se manually delete kar do.`, action: "delete_post" });
       store.addAudit({ action: "deleted", postId: post.id, detail: "Post deleted (via chat).", result: "deleted" });
+      void push.notifyEvent("deleted", { count: 1 }).catch(() => {});
       return res.json({ ok: true, reply: "Post delete ho gayi.", action: "delete_post", result: { postId: post.id } });
     }
   }
