@@ -755,6 +755,7 @@ document.addEventListener('DOMContentLoaded',function(){var s=document.getElemen
     <section class="page" id="page-video">
       <div class="card">
         <h2>Video Studio — open-source video, apne app ke andar</h2>
+        <div style="background:var(--amber-soft);border:1px solid var(--amber);border-radius:var(--radius-sm);padding:10px 12px;margin:8px 0;color:var(--ink)"><b>⏸ Video Studio abhi band hai.</b> Owner ne isko pause kiya hai — Generate button band hai. Jab owner kahega, tab phir chalu hoga. Tab tak yahan se video mat banao.</div>
         <p class="sub">AI video banao — free Hugging Face GPU par, open-source models (LTX-2.3 aur Wan Fast) se. Koi card nahi, koi subscription nahi. Video yahin banti hai, phir editing karke Page par post karo.</p>
         <p class="muted">Free HF GPU: <b>5 min/day</b> — LTX se ~10–15 second video/day, Wan se ~25–30 second/day. <b>1 minute/day ke liye Google Flow se top-up karo</b> (flow.google.com — Veo 3.1 Lite, 5 clips/day).</p>
       </div>
@@ -794,7 +795,7 @@ document.addEventListener('DOMContentLoaded',function(){var s=document.getElemen
         </div>
         <label style="margin-top:14px;font-weight:400"><input type="checkbox" id="vsVertical" checked> 9:16 vertical video (Reels / Shorts ke liye)</label>
         <div class="row" style="margin-top:14px">
-          <button class="btn" id="vsGenBtn" onclick="vsGenerate()">▶ Generate video</button>
+          <button class="btn" id="vsGenBtn" onclick="vsGenerate()" disabled>▶ Generate video</button>
         </div>
         <div id="vsStatus" class="statusline muted">Generate dabao — video banne mein 1–5 minute lag sakte hain (queue + GPU).</div>
         <div id="vsResult" style="display:none;margin-top:12px">
@@ -3317,6 +3318,11 @@ function vsFriendlyError(e) {
   return raw ? ('Error: ' + raw.slice(0, 300)) : 'Kuch ghalat ho gaya — dobara try karo.';
 }
 async function vsGenerate() {
+  // PAUSED by the owner (30 Nov 2026) — Video Studio is off until he says
+  // resume. Guard here as well as the disabled button, so generation cannot
+  // run even if the button is re-enabled.
+  vsSetStatus('Video Studio abhi band hai — owner ne pause kiya hai. Jab owner kahega, tab phir chalu hoga.', true);
+  return;
   if (vsGenerating) return;
   const prompt = document.getElementById('vsPrompt').value.trim();
   if (!prompt) { vsSetStatus('Pehle prompt likho — kya dikhana hai?', true); return; }
