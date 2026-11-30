@@ -63,8 +63,10 @@ config.isConfigured = {
   admin: () => Boolean(config.adminToken),
   webhook: () => Boolean(config.webhookVerifyToken),
   // Push: VAPID keys set + a persistent store reachable (booleans only —
-  // never a key value). The store check is a lazy require-safe call via
-  // pushStore so config.js stays dependency-free of @upstash/redis.
+  // never a key value). pushStore() here means "env vars present" and is
+  // used to gate the push endpoints (503 when absent). /health's
+  // push.store instead reports live REACHABILITY via
+  // pushStore.storeReachable() (cheap cached PING — QA P2-9 fix).
   pushVapid: () => Boolean(config.vapidPublicKey && config.vapidPrivateKey && config.vapidSubject),
   pushStore: () => Boolean(config.upstashUrl && config.upstashToken),
 };

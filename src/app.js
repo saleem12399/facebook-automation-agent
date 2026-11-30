@@ -9,6 +9,7 @@ const multer = require("multer");
 const path = require("path");
 const config = require("./config");
 const store = require("./store");
+const pushStore = require("./pushStore");
 const adminRouter = require("./routes-admin");
 const webhookRouter = require("./routes-webhook");
 
@@ -39,7 +40,11 @@ app.get("/health", (req, res) => {
     },
     push: {
       vapid: config.isConfigured.pushVapid(),
-      store: config.isConfigured.pushStore(),
+      // QA P2-9: `store` means the store was REACHABLE (cheap PING, cached
+      // 60s, never blocks this response — see pushStore.storeReachable),
+      // not just "env vars present". Before the first ping lands after a
+      // cold start it provisionally reports vars-present.
+      store: pushStore.storeReachable(),
     },
     counts: store.counts(),
   });

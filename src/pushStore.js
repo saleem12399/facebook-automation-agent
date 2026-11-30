@@ -17,6 +17,11 @@
 //     userAgent, createdAt, enabled}
 //   push:seen:<postId>  -> ISO timestamp (scheduled-post dedupe, §3.7)
 //   push:quota:<provider> -> ISO timestamp of last quota push (30-min dedupe)
+//   push:sched:<postId> -> JSON {postId, title, scheduledFor, createdAt}
+//     (scheduled posts waiting to go live — written at schedule time, read
+//     by POST /api/push/check-scheduled; QA P1-2 fix, 30 Nov 2026)
+//   push:dedupe:<name> -> ISO timestamp (generic 30-min claim, e.g. the
+//     auto-run page-token-missing alert — QA P2-6 fix)
 
 const crypto = require("crypto");
 const config = require("./config");
@@ -79,8 +84,11 @@ async function removeSubscription(endpoint) {
   if (!client) return { ok: false, reason: "store_not_configured" };
   const ep = typeof endpoint === "string" ? endpoint : (endpoint && endpoint.endpoint) || "";
   if (!ep) return { ok: false, reason: "bad_endpoint" };
-  await client.del(subKey(ep));
-  return { ok: true };
+  // DEL returns how many keys were removed (0 = nothing was stored for
+  // this endpoint) — callers report that honestly instead of claiming a
+  // deletion that never happened (QA P2-4 fix).
+  const deleted = await client.del(subKey(ep));
+  return { ok: true, deleted: typeof deleted === "number" ? deleted : 0, found: deleted > 0 };
 }
 
 async function setSubscriptionEnabled(endpoint, enabled) {
@@ -146,6 +154,117 @@ async function setQuotaSentAt(provider) {
   return { ok: true };
 }
 
+// --- Scheduled posts waiting to go live (QA P1-2 fix) ---
+// Written at schedule time (approve route + publishChatPost) and read by
+// POST /api/push/check-scheduled, which diffs these ids against live
+// posts. This is the durable source of truth the old detector lacked:
+// Meta's scheduled_posts edge never overlaps the live list, and the
+// in-memory drafts reset on every redeploy.
+
+async function saveScheduled(postId, title, scheduledFor) {
+  const client = getRedis();
+  if (!client) return { ok: false, reason: "store_not_configured" };
+  if (!postId) return { ok: false, reason: "bad_post_id" };
+  await client.set(`push:sched:${postId}`, JSON.stringify({
+    postId: String(postId),
+    title: String(title || ""),
+    scheduledFor: scheduledFor || null,
+    createdAt: new Date().toISOString(),
+  }));
+  return { ok: true };
+}
+
+async function listScheduled() {
+  const client = getRedis();
+  if (!client) return [];
+  const keys = await client.keys("push:sched:*");
+  if (!keys || !keys.length) return [];
+  const raws = await Promise.all(keys.map((k) => client.get(k)));
+  const out = [];
+  for (const raw of raws) {
+    if (!raw) continue;
+    try {
+      const rec = typeof raw === "string" ? JSON.parse(raw) : raw;
+      if (rec && rec.postId) out.push(rec);
+    } catch (e) { /* skip one corrupt record, keep the rest */ }
+  }
+  return out;
+}
+
+async function removeScheduled(postId) {
+  const client = getRedis();
+  if (!client) return { ok: false, reason: "store_not_configured" };
+  if (!postId) return { ok: false, reason: "bad_post_id" };
+  await client.del(`push:sched:${postId}`);
+  return { ok: true };
+}
+
+// --- Atomic dedupe claims (QA P2-1 + P2-6 fixes) ---
+// SET … NX EX <ttl> claims a key only if it is absent (or expired) —
+// atomic across serverless instances, so two concurrent events cannot
+// both pass the check. Returns true when this caller won the claim.
+// A claim is RELEASED (deleted) when the send it guarded delivered
+// nothing, so a failed/empty send never suppresses the next 30 min of
+// alerts. Falls back to a best-effort get+set when the server rejects
+// the NX/EX options.
+
+async function claimDedupe(key, ttlSeconds = 1800) {
+  const client = getRedis();
+  if (!client) return false;
+  try {
+    const r = await client.set(key, new Date().toISOString(), { nx: true, ex: ttlSeconds });
+    return r === "OK";
+  } catch (e) {
+    const v = await client.get(key).catch(() => null);
+    if (v) return false;
+    try { await client.set(key, new Date().toISOString(), { ex: ttlSeconds }); } catch (e2) { /* best-effort */ }
+    return true;
+  }
+}
+
+async function clearDedupe(key) {
+  const client = getRedis();
+  if (!client) return { ok: false, reason: "store_not_configured" };
+  await client.del(key);
+  return { ok: true };
+}
+
+async function claimQuotaSentAt(provider) {
+  return claimDedupe(`push:quota:${provider}`, 1800);
+}
+
+async function clearQuotaSentAt(provider) {
+  return clearDedupe(`push:quota:${provider}`);
+}
+
+// --- Store reachability for /health (QA P2-9 fix) ---
+// getRedis() only constructs a client — a wrong token still yields one,
+// so env-presence alone cannot prove the store works. This does a cheap
+// PING, cached for 60s, and NEVER blocks the caller: when the cache is
+// stale a background ping refreshes it and the last known value (or
+// vars-present as the provisional value before the first ping lands) is
+// returned immediately. /health therefore stays fast even when Upstash
+// is down. A failed ping is cached as false for 60s, not retried per call.
+let pingCache = { at: 0, ok: null, pending: false };
+
+function storeReachable() {
+  const client = getRedis();
+  if (!client) { pingCache = { at: 0, ok: null, pending: false }; return false; }
+  const now = Date.now();
+  if (pingCache.ok !== null && now - pingCache.at < 60 * 1000) return pingCache.ok;
+  if (!pingCache.pending) {
+    pingCache.pending = true;
+    Promise.race([
+      client.ping(),
+      new Promise((_, reject) => setTimeout(() => reject(new Error("ping_timeout")), 2000)),
+    ]).then((res) => { pingCache = { at: Date.now(), ok: res === "PONG", pending: false }; })
+      .catch(() => { pingCache = { at: Date.now(), ok: false, pending: false }; });
+  }
+  // Provisional until the first ping lands: vars are present, so report
+  // true once; a failed ping corrects it on the next /health call.
+  return pingCache.ok !== null ? pingCache.ok : true;
+}
+
 module.exports = {
   isConfigured,
   saveSubscription,
@@ -157,4 +276,12 @@ module.exports = {
   setSeen,
   getQuotaSentAt,
   setQuotaSentAt,
+  claimQuotaSentAt,
+  clearQuotaSentAt,
+  saveScheduled,
+  listScheduled,
+  removeScheduled,
+  claimDedupe,
+  clearDedupe,
+  storeReachable,
 };

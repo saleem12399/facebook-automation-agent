@@ -44,6 +44,9 @@ function isPushConfigured() {
 async function sendPushToAll(payload, onlyEndpoint) {
   const wp = getWebpush();
   if (!wp) return { sent: 0, failed: 0, skipped: "vapid_not_configured" };
+  // QA P2-5: a missing store must not look like "zero subscriptions" —
+  // report it, so /push/test can say so honestly.
+  if (!pushStore.isConfigured()) return { sent: 0, failed: 0, skipped: "store_not_configured" };
   let subs;
   try {
     subs = await pushStore.listSubscriptions();
@@ -70,7 +73,7 @@ async function sendPushToAll(payload, onlyEndpoint) {
     const r = results[i];
     if (r.status === "fulfilled") { sent++; continue; }
     failed++;
-    const status = r.reason && (r.reason.statusCode || (r.reason.response && r.reason.statusCode));
+    const status = r.reason && r.reason.statusCode; // WebPushError.statusCode (web-push puts the HTTP status on the error itself)
     // 404/410 = subscription is dead (user cleared site data / changed
     // profile) — delete it quietly so the next send is clean.
     if (status === 404 || status === 410) {
@@ -104,7 +107,7 @@ const COPY = {
   comment_replied: (d) => ({ title: "Comment ka jawab de diya", body: short(d.detail || "", 100), tag: "comment" }),
   webhook_replied: (d) => ({ title: "Naye comment ka jawab de diya", body: short(d.detail || "", 100), tag: "comment" }),
   edited: (d) => ({ title: "Post update ho gayi", body: short(d.title || "", 100), tag: "edited" }),
-  deleted: (d) => ({ title: "Post delete ho gayi", body: d.count > 1 ? `${d.count} posts delete ho gayin` : short(d.title || "", 100), tag: "deleted" }),
+  deleted: (d) => ({ title: "Post delete ho gayi", body: (d.count > 1 ? `${d.count} posts delete ho gayin` : short(d.title || "", 100)) + (d.failed ? ` — ${d.failed} nahi hui` : ""), tag: "deleted" }),
   edit_failed: (d) => ({ title: "Edit nahi hui", body: short(d.detail || "Dobara try karo.", 120), tag: "edit-failed" }),
   delete_failed: (d) => ({ title: "Delete nahi hui", body: short(d.detail || "Business Suite se manually delete karo.", 120), tag: "delete-failed" }),
   quota_gemini: (d) => ({ title: "Gemini quota khatam ho gaya", body: d.retryAfterSeconds ? `Thodi der baad phir try karo — retry after ${d.retryAfterSeconds}s` : "Thodi der baad phir try karo.", tag: "quota-gemini" }),
@@ -132,21 +135,46 @@ async function notifyEvent(kind, data) {
 
 // Quota pushes: max 1 per provider per 30 minutes (dedupe key lives in the
 // persistent store, so a redeploy does not re-push the same quota hit).
-const QUOTA_DEDUPE_MS = 30 * 60 * 1000;
+// QA P2-1 fix: the 30-min key is claimed ATOMICALLY (SET NX EX 1800) so two
+// concurrent quota events cannot both push — and it is stamped only by a
+// send that actually delivered: when nothing was sent (zero subscriptions
+// or a failed send) the claim is released, so the next quota event inside
+// the 30 min can still alert instead of being silently suppressed.
 
 async function notifyQuota(provider, retryAfterSeconds) {
   try {
     if (!vapidConfigured() || !pushStore.isConfigured()) return { sent: 0, failed: 0, skipped: true };
-    const last = await pushStore.getQuotaSentAt(provider);
-    if (last) {
-      const age = Date.now() - new Date(last).getTime();
-      if (Number.isFinite(age) && age < QUOTA_DEDUPE_MS) return { sent: 0, failed: 0, skipped: "deduped" };
+    const claimed = await pushStore.claimQuotaSentAt(provider);
+    if (!claimed) return { sent: 0, failed: 0, skipped: "deduped" };
+    const r = await notifyEvent(provider === "gemini" ? "quota_gemini" : "quota_facebook", { retryAfterSeconds });
+    if (!r || r.sent === 0) {
+      try { await pushStore.clearQuotaSentAt(provider); } catch (e) { /* best-effort */ }
     }
-    await pushStore.setQuotaSentAt(provider);
-    return await notifyEvent(provider === "gemini" ? "quota_gemini" : "quota_facebook", { retryAfterSeconds });
+    return r;
   } catch (e) {
     // eslint-disable-next-line no-console
     console.warn("push: notifyQuota failed (never throws).", e && e.message ? e.message : e);
+    return { sent: 0, failed: 0, skipped: "error" };
+  }
+}
+
+// Deduplicated event push (QA P2-6 fix): same claim-then-release pattern
+// as notifyQuota, for non-quota alerts that must not repeat while a
+// condition persists (e.g. the auto-run page-token-missing alert, fired
+// by a pinger every 15 min). `dedupeKey` is a short stable name.
+async function notifyEventDeduped(kind, data, dedupeKey, ttlSeconds) {
+  try {
+    if (!vapidConfigured() || !pushStore.isConfigured()) return { sent: 0, failed: 0, skipped: true };
+    const claimed = await pushStore.claimDedupe(`push:dedupe:${dedupeKey}`, ttlSeconds || 1800);
+    if (!claimed) return { sent: 0, failed: 0, skipped: "deduped" };
+    const r = await notifyEvent(kind, data);
+    if (!r || r.sent === 0) {
+      try { await pushStore.clearDedupe(`push:dedupe:${dedupeKey}`); } catch (e) { /* best-effort */ }
+    }
+    return r;
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.warn("push: notifyEventDeduped failed (never throws).", e && e.message ? e.message : e);
     return { sent: 0, failed: 0, skipped: "error" };
   }
 }
@@ -156,5 +184,6 @@ module.exports = {
   isPushConfigured,
   sendPushToAll,
   notifyEvent,
+  notifyEventDeduped,
   notifyQuota,
 };

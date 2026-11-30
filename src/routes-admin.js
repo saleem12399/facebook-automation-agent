@@ -463,7 +463,11 @@ router.post("/drafts/:id/approve", async (req, res) => {
   if (!r.ok) {
     // Token not wired yet: keep the draft PENDING so it can be approved
     // after the parent sets PAGE_ACCESS_TOKEN — do not burn the draft.
+    // QA P2-6: this failure still gets a push + audit, so the owner learns
+    // the publish is stuck even with the dashboard closed.
     if (r.error.code === "page_token_missing" || r.error.code === "page_not_configured") {
+      store.addAudit({ action: "publish_failed", draftId: draft.id, detail: r.error.message, result: "failed (page_token_missing)" });
+      void push.notifyEvent("publish_failed", { detail: "Page token set nahi hai — Vercel env mein PAGE_ACCESS_TOKEN lagao, phir approve karo." }).catch(() => {});
       return sendErr(res, 503, { ...normalizeGraph(r), detail: r.error.message + " Set it in Vercel env vars, redeploy, then approve again — this draft is still pending." }, { draft });
     }
     store.setDraftStatus(draft.id, "failed", { error: `${r.error.code}: ${r.error.message}` });
@@ -477,6 +481,9 @@ router.post("/drafts/:id/approve", async (req, res) => {
     store.setDraftStatus(draft.id, "scheduled", { postId, permalinkUrl: permalink });
     store.addAudit({ action: "scheduled", draftId: draft.id, postId, detail: `Scheduled for ${scheduleAt}`, result: "scheduled" });
     void push.notifyEvent("scheduled", { title: draft.title, when: scheduleAt }).catch(() => {});
+    // QA P1-2: persist the scheduled post in the push store — this is the
+    // durable source of truth check-scheduled diffs against live posts.
+    void pushStore.saveScheduled(postId, draft.title, scheduleAt).catch(() => {});
   } else {
     store.setDraftStatus(draft.id, "published", { postId, permalinkUrl: permalink });
     store.recordAgentPost({ postId, draftId: draft.id, permalinkUrl: permalink });
@@ -964,8 +971,14 @@ router.post("/push/unsubscribe", async (req, res) => {
   const body = req.body || {};
   const endpoint = String(body.endpoint || (body.subscription && body.subscription.endpoint) || "");
   if (!endpoint) return sendErr(res, 400, { error: "empty_endpoint", category: "validation", provider: "system", detail: "Endpoint bhejo." });
-  await pushStore.removeSubscription(endpoint);
-  res.json({ ok: true, unsubscribed: true });
+  // QA P2-4: a missing store is a 503, and a key that never existed is
+  // reported honestly (found:false) instead of a claimed deletion.
+  if (!pushStore.isConfigured()) {
+    return sendErr(res, 503, { error: "push_store_not_configured", category: "platform", provider: "system", detail: "Push store abhi set nahi hai — Upstash Redis install karo (Vercel Marketplace, free), phir redeploy karo." });
+  }
+  const r = await pushStore.removeSubscription(endpoint);
+  if (!r.ok) return sendErr(res, 400, { error: r.reason || "bad_endpoint", category: "validation", provider: "system", detail: "Unsubscribe nahi ho saka." });
+  res.json({ ok: true, unsubscribed: !!r.found, found: !!r.found });
 });
 
 router.post("/push/enabled", async (req, res) => {
@@ -973,6 +986,11 @@ router.post("/push/enabled", async (req, res) => {
   const endpoint = String(body.endpoint || "");
   if (!endpoint || typeof body.enabled !== "boolean") {
     return sendErr(res, 400, { error: "bad_request", category: "validation", provider: "system", detail: "Endpoint aur enabled (true/false) bhejo." });
+  }
+  // QA P2-3: a missing store is a 503 (same envelope as /push/subscribe),
+  // not a 404. A genuinely unknown subscription is still a 404 below.
+  if (!pushStore.isConfigured()) {
+    return sendErr(res, 503, { error: "push_store_not_configured", category: "platform", provider: "system", detail: "Push store abhi set nahi hai — Upstash Redis install karo (Vercel Marketplace, free), phir redeploy karo." });
   }
   const r = await pushStore.setSubscriptionEnabled(endpoint, body.enabled);
   if (!r.ok) return sendErr(res, 404, { error: r.reason || "not_found", category: "validation", provider: "system", detail: "Is device ki subscription nahi mili — pehle Enable karo." });
@@ -982,12 +1000,22 @@ router.post("/push/enabled", async (req, res) => {
 router.get("/push/status", async (req, res) => {
   const subs = await pushStore.listSubscriptions();
   const enabled = subs.filter((s) => s.enabled !== false).length;
+  // QA P1-1: the Settings toggle must reflect THIS device's `enabled`
+  // flag, not just "a subscription exists". ?endpoint=… returns that
+  // subscription's own state (device.subscribed / device.enabled).
+  const endpoint = typeof req.query.endpoint === "string" ? req.query.endpoint : "";
+  let device = null;
+  if (endpoint) {
+    const rec = subs.find((s) => s.endpoint === endpoint);
+    device = rec ? { subscribed: true, enabled: rec.enabled !== false } : { subscribed: false, enabled: false };
+  }
   res.json({
     ok: true,
     configured: push.vapidConfigured(),
     storeConfigured: pushStore.isConfigured(),
     subscriptions: subs.length,
     enabled,
+    ...(device ? { device } : {}),
   });
 });
 
@@ -1000,41 +1028,67 @@ router.post("/push/test", async (req, res) => {
     url: "/",
     tag: "test",
   }, endpoint);
-  res.json({ ok: true, sent: r.sent, failed: r.failed, ...(r.skipped ? { note: r.skipped === "vapid_not_configured" ? "VAPID keys set nahi hain — pehle Vercel env mein lagao." : r.skipped === "store_error" ? "Push store se subscriptions nahi mil sake." : "Koi subscription nahi mili — pehle Chrome mein dashboard khol kar Enable karo." } : {}) });
+  res.json({ ok: true, sent: r.sent, failed: r.failed, ...(r.skipped ? { note: r.skipped === "vapid_not_configured" ? "VAPID keys set nahi hain — pehle Vercel env mein lagao." : r.skipped === "store_not_configured" ? "Push store abhi set nahi hai — Upstash Redis install karo (Vercel Marketplace, free), phir redeploy karo." : r.skipped === "store_error" ? "Push store se subscriptions nahi mil sake." : "Koi subscription nahi mili — pehle Chrome mein dashboard khol kar Enable karo." } : {}) });
 });
 
-// Scheduled-post poller (§3.7): Meta publishes scheduled posts itself and
-// sends no callback, so this endpoint diffs Meta's scheduled list +
-// in-memory scheduled drafts against live posts and pushes once per newly
-// published post (dedupe via push:seen:<postId>). Drive it with a free
+// Scheduled-post poller (§3.7, QA P1-2 + P2-2 fixes): Meta publishes
+// scheduled posts itself and sends no callback, so this endpoint diffs the
+// PERSISTED scheduled list (push:sched:<postId>, written at schedule time
+// in the approve route and publishChatPost — the durable source of truth)
+// against live posts and pushes once per newly published post.
+// The old detector is gone: Meta's scheduled_posts edge lists posts that
+// are STILL scheduled, so it essentially never overlaps the live list,
+// and in-memory drafts reset on every redeploy — neither could fire.
+// Dedupe: push:seen:<postId> is the second guard. A post is marked seen
+// ONLY after a push actually delivered (sent > 0) — if nothing was sent,
+// the record is kept and the next pinger run retries instead of silently
+// dropping it. A record whose post Meta no longer knows (deleted /
+// expired schedule) is pruned; transient Graph failures never prune.
+// Live list is fetched at 50 (the Graph cap) so a scheduled post going
+// live behind 25+ newer posts is still seen. Drive it with a free
 // cron-job.org pinger every 15 min (x-admin-token header or ?token=).
 // A Vercel Hobby cron (once/day) is only a backup — up to 24 h delay.
+// Residual race (best-effort, noted): two pinger runs overlapping in the
+// same seconds could both pass hasSeen before either marks seen; the
+// 15-min spacing makes that unlikely, and the seen key still dedupes
+// every later run.
 router.post("/push/check-scheduled", async (req, res) => {
-  const liveR = await graph.listPosts(25);
+  const liveR = await graph.listPosts(50);
   if (!liveR.ok) return failGraph(res, liveR);
   const liveIds = new Set((liveR.posts || []).map((p) => p.id));
+  const scheduled = await pushStore.listScheduled();
   const newlyPublished = [];
-  // (a) Meta scheduled posts that are now live.
-  const schedR = await graph.listScheduledPosts(25);
-  if (schedR.ok) {
-    for (const p of schedR.posts || []) {
-      if (p.id && liveIds.has(p.id) && !(await pushStore.hasSeen(p.id))) {
-        await pushStore.setSeen(p.id);
-        newlyPublished.push({ postId: p.id, title: (p.message || "").split("\n")[0].slice(0, 80) });
+  let waiting = 0;
+  for (const item of scheduled) {
+    const postId = item && item.postId;
+    if (!postId) continue; // corrupt record (listScheduled already filters these)
+    if (!liveIds.has(postId)) {
+      // Not live yet. Prune only when Meta says the post does not exist
+      // (code 100 / "does not exist") — a rate-limit / network / timeout
+      // failure must NOT delete a post that is simply still scheduled.
+      const g = await graph.getPost(postId);
+      if (!g.ok && g.error && (String(g.error.code) === "100" || /does not exist|unsupported get request/i.test(String(g.error.message || "")))) {
+        await pushStore.removeScheduled(postId);
+      } else {
+        waiting++;
       }
+      continue;
+    }
+    // Live now. Already pushed once (seen) → drop the stale record.
+    if (await pushStore.hasSeen(postId)) { await pushStore.removeScheduled(postId); continue; }
+    // Send FIRST, mark seen only on delivery (QA P2-2 fix).
+    const r = await push.notifyEvent("scheduled_live", { title: item.title || "" });
+    if (r && r.sent > 0) {
+      await pushStore.setSeen(postId);
+      await pushStore.removeScheduled(postId);
+      newlyPublished.push({ postId, title: item.title || "" });
+    } else {
+      // Nothing delivered (no subscriptions / send failed) — keep the
+      // record and do NOT mark seen, so the next run retries.
+      waiting++;
     }
   }
-  // (b) In-memory scheduled drafts whose postId is now live.
-  for (const d of store.listDrafts(200)) {
-    if (d.status === "scheduled" && d.postId && liveIds.has(d.postId) && !(await pushStore.hasSeen(d.postId))) {
-      await pushStore.setSeen(d.postId);
-      newlyPublished.push({ postId: d.postId, title: (d.title || (d.message || "").split("\n")[0] || "").slice(0, 80) });
-    }
-  }
-  for (const item of newlyPublished) {
-    void push.notifyEvent("scheduled_live", { title: item.title }).catch(() => {});
-  }
-  res.json({ ok: true, newlyPublished, note: newlyPublished.length ? `${newlyPublished.length} scheduled post(s) just went live — push sent.` : "No newly published scheduled posts." });
+  res.json({ ok: true, newlyPublished, waiting, note: newlyPublished.length ? `${newlyPublished.length} scheduled post(s) just went live — push sent.` : (waiting ? `${waiting} scheduled post(s) still waiting to go live.` : "No newly published scheduled posts.") });
 });
 
 // --- Full-auto engine (owner Page) ---
@@ -1154,7 +1208,13 @@ async function runNextAutoItemInner() {
   if (!r.ok) {
     // Token not wired yet: keep the item QUEUED so it can post after the
     // parent sets PAGE_ACCESS_TOKEN — do not burn the queue item.
+    // QA P2-6: push + audit, so an unattended (pinger-driven) auto-run
+    // stuck on a missing token is not silent. Deduplicated to max 1 push
+    // per 30 min — the pinger would otherwise alert every 15 min while
+    // the token stays missing.
     if (r.error.code === "page_token_missing" || r.error.code === "page_not_configured") {
+      store.addAudit({ action: "auto_post_failed", detail: r.error.message, result: "failed (page_token_missing)" });
+      void push.notifyEventDeduped("auto_failed", { detail: "Page token set nahi hai — Vercel env mein PAGE_ACCESS_TOKEN lagao, phir run karo." }, "auto_token_missing").catch(() => {});
       return { ok: false, error: r.error.code, detail: r.error.message + " Set it in Vercel env vars, redeploy, then run again — this item is still queued.", item };
     }
     store.setAutoItemStatus(item.id, "failed", { error: `${r.error.code}: ${r.error.message}` });
@@ -1542,6 +1602,10 @@ async function publishChatPost(topic, scheduleAt) {
     : await graph.publishText(message);
   if (!r.ok) {
     if (r.error.code === "page_token_missing" || r.error.code === "page_not_configured") {
+      // QA P2-6: push + audit even here — the draft is saved but the
+      // publish is stuck, and the owner should learn that.
+      store.addAudit({ action: scheduleAt ? "schedule_failed" : "publish_failed", draftId: draft.id, detail: r.error.message, result: "failed (page_token_missing)" });
+      void push.notifyEvent("publish_failed", { detail: "Page token set nahi hai — Vercel env mein PAGE_ACCESS_TOKEN lagao, phir dobara likho." }).catch(() => {});
       return { ok: false, detail: `${r.error.message} Page token set karo, phir dobara likho — draft save hai.` };
     }
     store.setDraftStatus(draft.id, "failed", { error: `${r.error.code}: ${r.error.message}` });
@@ -1555,6 +1619,9 @@ async function publishChatPost(topic, scheduleAt) {
     store.setDraftStatus(draft.id, "scheduled", { postId, permalinkUrl: permalink });
     store.addAudit({ action: "scheduled", draftId: draft.id, postId, detail: `Scheduled for ${scheduleAt} (via chat)`, result: "scheduled" });
     void push.notifyEvent("scheduled", { title, when: scheduleAt }).catch(() => {});
+    // QA P1-2: persist the scheduled post in the push store — this is the
+    // durable source of truth check-scheduled diffs against live posts.
+    void pushStore.saveScheduled(postId, title, scheduleAt).catch(() => {});
   } else {
     store.setDraftStatus(draft.id, "published", { postId, permalinkUrl: permalink });
     store.recordAgentPost({ postId, draftId: draft.id, permalinkUrl: permalink });
@@ -1666,7 +1733,13 @@ async function executeChatAction(action, params, job) {
       if (!String(p.title || "").trim() && !String(p.description || "").trim()) return { reply: "Kya likhna hai? Naya title aur description likho." };
       const message = composePostText(p.title, p.description);
       const r = await graph.editPost(post.id, message);
-      if (!r.ok) return { reply: `Edit nahi hui: ${r.error.message}` };
+      // QA P2-7: the REST edit pushes edit_failed on failure — the chat
+      // edit must too (plus an audit entry, like the REST route).
+      if (!r.ok) {
+        store.addAudit({ action: "edit_failed", postId: post.id, detail: r.error.message, result: `failed (${r.error.code})` });
+        void push.notifyEvent("edit_failed", { detail: r.error.message }).catch(() => {});
+        return { reply: `Edit nahi hui: ${r.error.message}` };
+      }
       store.addAudit({ action: "edited", postId: post.id, detail: "Post updated (via chat).", result: "edited" });
       void push.notifyEvent("edited", { title: p.title || "" }).catch(() => {});
       return { reply: `Post update ho gayi: "${(p.title || "").slice(0, 80)}"`, result: { postId: post.id } };
@@ -1715,7 +1788,12 @@ async function executeChatAction(action, params, job) {
       }
       const okPart = done.length ? `${done.length} post delete ho gayi:\n${done.join("\n")}` : "Koi post delete nahi hui.";
       const failPart = failed.length ? `\n${failed.length} nahi hui (Meta ne mana kar diya):\n${failed.join("\n")}\nJo purani posts app ne nahi banayi, unko Business Suite se manually delete karna hoga.` : "";
-      if (done.length) void push.notifyEvent("deleted", { count: done.length }).catch(() => {});
+      // QA P2-7: a fully-failed bulk delete used to push nothing. Now a
+      // failure is always reported — as a delete_failed push when nothing
+      // was deleted, or as the failed count inside the success push.
+      if (failed.length) store.addAudit({ action: "delete_failed", detail: `${failed.length} post(s) delete nahi hui (bulk, via chat).`, result: `failed (${failed.length})` });
+      if (done.length) void push.notifyEvent("deleted", { count: done.length, failed: failed.length }).catch(() => {});
+      else if (failed.length) void push.notifyEvent("delete_failed", { detail: `${failed.length} post delete nahi hui — Business Suite se manually delete karo.` }).catch(() => {});
       return { reply: `${okPart}${failPart}`, result: { deleted: done.length, failed: failed.length } };
     }
     default:
@@ -1809,6 +1887,9 @@ router.post("/chat/stream", async (req, res) => {
           return finish();
         }
         if (!r.ok) {
+          // QA P2-7: chat single-delete failures push like the REST ones do.
+          store.addAudit({ action: "delete_failed", postId: pending.params.postId, detail: r.error.message, result: `failed (${r.error.code})` });
+          void push.notifyEvent("delete_failed", { detail: r.error.message }).catch(() => {});
           send("result", { reply: `Delete nahi hui: ${r.error.message} — Business Suite se manually delete kar do.`, action: "delete_post", result: null });
           return finish();
         }
@@ -1940,7 +2021,12 @@ router.post("/chat", async (req, res) => {
     if (no) return res.json({ ok: true, reply: "Theek hai, nahi kiya — woh post waisi hi hai.", action: "cancelled" });
     if (pending.action === "delete_post") {
       const r = await graph.deletePost(pending.params.postId);
-      if (!r.ok) return res.json({ ok: true, reply: `Delete nahi hui: ${r.error.message} — Business Suite se manually delete kar do.`, action: "delete_post" });
+      // QA P2-7: chat single-delete failures push like the REST ones do.
+      if (!r.ok) {
+        store.addAudit({ action: "delete_failed", postId: pending.params.postId, detail: r.error.message, result: `failed (${r.error.code})` });
+        void push.notifyEvent("delete_failed", { detail: r.error.message }).catch(() => {});
+        return res.json({ ok: true, reply: `Delete nahi hui: ${r.error.message} — Business Suite se manually delete kar do.`, action: "delete_post" });
+      }
       store.addAudit({ action: "deleted", postId: pending.params.postId, detail: "Post deleted (via chat).", result: "deleted" });
       void push.notifyEvent("deleted", { count: 1 }).catch(() => {});
       return res.json({ ok: true, reply: "Post delete ho gayi.", action: "delete_post", result: { postId: pending.params.postId } });
@@ -1969,7 +2055,12 @@ router.post("/chat", async (req, res) => {
       const post = m ? await findPostByMatch(m[1]) : null;
       if (!post) return res.json({ ok: true, reply: "Woh post ab nahi mili — shayad pehle hi delete ho gayi.", action: "delete_post" });
       const r = await graph.deletePost(post.id);
-      if (!r.ok) return res.json({ ok: true, reply: `Delete nahi hui: ${r.error.message} — Business Suite se manually delete kar do.`, action: "delete_post" });
+      // QA P2-7: chat single-delete failures push like the REST ones do.
+      if (!r.ok) {
+        store.addAudit({ action: "delete_failed", postId: post.id, detail: r.error.message, result: `failed (${r.error.code})` });
+        void push.notifyEvent("delete_failed", { detail: r.error.message }).catch(() => {});
+        return res.json({ ok: true, reply: `Delete nahi hui: ${r.error.message} — Business Suite se manually delete kar do.`, action: "delete_post" });
+      }
       store.addAudit({ action: "deleted", postId: post.id, detail: "Post deleted (via chat).", result: "deleted" });
       void push.notifyEvent("deleted", { count: 1 }).catch(() => {});
       return res.json({ ok: true, reply: "Post delete ho gayi.", action: "delete_post", result: { postId: post.id } });

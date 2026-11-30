@@ -2808,7 +2808,7 @@ function renderSettingsAI() {
   const g = healthCache && healthCache.configured ? healthCache.configured.gemini : null;
   el.innerHTML = '<dl class="kv">' +
     '<dt>Gemini captions</dt><dd>' + (g === null ? 'Checking…' : g ? '<span class="ok">Ready</span>' : '<span class="err">Not set</span> — set GEMINI_API_KEY in Vercel.') + '</dd>' +
-    '<dt>Model</dt><dd>gemini-3.6-flash <span class="muted">(server config; the Test button shows the model actually used)</span></dd>' +
+    '<dt>Model</dt><dd>gemini-3.8-flash <span class="muted">(server config; the Test button shows the model actually used)</span></dd>' +
     '<dt>Quota</dt><dd><span class="muted">Free tier, resets daily ~1pm PKT. Heavy test days can run out — the dashboard says so clearly instead of going silent.</span></dd></dl>';
 }
 async function testAI() {
@@ -3009,6 +3009,7 @@ async function markAllRead(){
    and a denied permission is never nagged about. */
 let pushSub = null; // current PushSubscription on this device (if any)
 let pushReg = null; // service worker registration
+let pushDeviceEnabled = true; // this device's server-side `enabled` flag (QA P1-1)
 
 function urlBase64ToUint8Array(base64String) {
   const padding = '='.repeat((4 - base64String.length % 4) % 4);
@@ -3072,8 +3073,11 @@ async function renderPushSettings() {
     return;
   }
   // Server state (how many devices subscribed). 503 = store not set up yet.
+  // QA P1-1: ask for THIS device's state (?endpoint=…) so the toggle can
+  // reflect its server-side `enabled` flag, not just "subscribed".
+  const ep = pushEndpoint();
   let st = null;
-  try { st = await api('/api/push/status'); } catch (e) { st = null; }
+  try { st = await api('/api/push/status' + (ep ? '?endpoint=' + encodeURIComponent(ep) : '')); } catch (e) { st = null; }
   if (!st) {
     toggle.checked = false; setButtons(false, false);
     if (descEl) descEl.textContent = 'Push server se rabta nahi ho raha.';
@@ -3096,9 +3100,18 @@ async function renderPushSettings() {
     return;
   }
   const subscribed = !!(pushSub && pushSub.endpoint);
-  toggle.checked = subscribed;
+  // QA P1-1: the toggle reflects subscribed AND enabled — turning it OFF
+  // posts enabled:false to the server, and this re-render must keep it OFF
+  // (the old code set toggle.checked = subscribed, so it snapped back ON).
+  const deviceEnabled = st.device ? !!st.device.enabled : subscribed;
+  pushDeviceEnabled = deviceEnabled;
+  toggle.checked = subscribed && deviceEnabled;
   setButtons(subscribed, subscribed);
-  if (subscribed) {
+  if (subscribed && !deviceEnabled) {
+    if (descEl) descEl.textContent = 'Band hai — toggle on karo to alerts dobara chalu ho jayein.';
+    statusEl.textContent = 'Alerts band hain — subscription save hai, toggle on karte hi phir chalu ho jayenge.';
+    if (helpEl) helpEl.textContent = '';
+  } else if (subscribed) {
     if (descEl) descEl.textContent = 'On hai — is device par alert aayega.';
     statusEl.textContent = 'On hai — ' + st.enabled + ' device(s) subscribed. "Test notification" dabao to abhi ek test alert aayega.';
     if (helpEl) helpEl.textContent = 'Agar Chrome mein doosri profile use karo ya site data clear karo to subscription khatam ho jati hai — phir yahan se dobara Enable karo.';
@@ -3165,6 +3178,18 @@ async function disablePushNotifications() {
 
 async function sendTestPush() {
   const btn = document.getElementById('pushTestBtn');
+  // QA P1-1: a subscribed-but-disabled device sends nothing — say
+  // "alerts band hain — toggle on karo" instead of the misleading
+  // "Koi device subscribed nahi hai".
+  const ep = pushEndpoint();
+  if (ep) {
+    const st = await api('/api/push/status?endpoint=' + encodeURIComponent(ep));
+    if (st && st.device && st.device.subscribed && !st.device.enabled) {
+      setMsg('Alerts band hain — toggle on karo, phir Test dabao.');
+      renderPushSettings();
+      return;
+    }
+  }
   if (btn) btn.textContent = 'Sending…';
   const d = await api('/api/push/test', { method: 'POST', body: JSON.stringify({ endpoint: pushEndpoint() || undefined }) });
   if (btn) btn.textContent = 'Test notification';

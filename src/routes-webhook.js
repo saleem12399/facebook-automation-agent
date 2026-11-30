@@ -47,6 +47,10 @@ router.post("/", async (req, res) => {
         const r = await replyToComment(commentId, message, postId);
         store.addAudit({ action: "webhook_comment", postId, detail: `Webhook comment ${commentId}: ${r.ok ? "replied" : `skipped (${r.reason})`}.`, result: r.ok ? "replied" : "skipped" });
         if (r.ok) void require("./push").notifyEvent("webhook_replied", {}).catch(() => {});
+        // QA P2-8: the webhook path never goes through normalizeGemini, so
+        // a Gemini 429 here used to land only in the audit log. Push the
+        // deduped quota alert, like the scan path does.
+        else if (/gemini_http_429/.test(String(r.reason || ""))) void require("./push").notifyQuota("gemini", r.retryAfterSeconds ?? null).catch(() => {});
       }
     }
   } catch (e) {
